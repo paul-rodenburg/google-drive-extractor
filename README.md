@@ -1,8 +1,12 @@
 # Google Drive Extractor
 
-Combine split Google Drive ZIP downloads in a native Windows app. Add ZIPs or a folder, check the merged preview, then extract into a new directory.
+Combine split Google Drive ZIP downloads in native Windows and macOS apps. Add ZIPs or a folder, check the merged preview, then extract into a new directory.
 
-## Settings
+## macOS
+
+The native macOS app supports Apple silicon and Intel Macs on macOS 14 or later. See the [macOS build and release guide](macos/README.md) for running a local build and publishing signed Sparkle updates through GitHub Releases.
+
+## Windows settings
 
 Changes save automatically for your Windows account. The installed and portable editions share preferences in `%LOCALAPPDATA%\GoogleDriveExtractor\settings.json`.
 
@@ -11,7 +15,7 @@ Changes save automatically for your Windows account. The installed and portable 
 - **Appearance** lets you follow the Windows theme or choose light or dark mode.
 - **Updates** contains manual checks, automatic updates, and **View release notes**. **Project** links to GitHub and downloads.
 
-## Updates
+## Windows updates
 
 Open **Settings** from the sidebar to check for updates, turn automatic updates on or off, or visit [GitHub Releases](https://github.com/paul-rodenburg/google-drive-extractor/releases). The extractor processes ZIPs locally. Update checks contact GitHub and never send the contents of your archives.
 
@@ -19,7 +23,7 @@ Automatic updates are on by default for Velopack installations and portable buil
 
 To use the portable edition, extract the complete ZIP to a fresh writable folder and launch `Google Drive Extractor.exe`. Keep the `current` directory, `.portable` marker, and `Update.exe` together.
 
-## Release notes
+## Windows release notes
 
 **Settings → Updates → View release notes** opens a native dialog. It shows the available update first, if any, and includes the current and earlier versions from the bundled [versions.md](versions.md). The installed history works offline.
 

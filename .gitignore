@@ -424,3 +424,7 @@ FodyWeavers.xsd
 
 # Official VS Code C# Dev Kit Extension exclusion
 #*.lscache
+
+# Local ZIP fixtures and their extracted output
+/test-zips/
+macos/.DS_Store

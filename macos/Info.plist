@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleName</key><string>Google Drive Extractor</string>
+    <key>CFBundleDisplayName</key><string>Google Drive Extractor</string>
+    <key>CFBundleExecutable</key><string>DriveExtractor</string>
+    <key>CFBundleIdentifier</key><string>com.paul-rodenburg.google-drive-extractor</string>
+    <key>CFBundlePackageType</key><string>APPL</string>
+    <key>CFBundleShortVersionString</key><string>0.0</string>
+    <key>CFBundleVersion</key><string>0.0.0</string>
+    <key>CFBundleIconFile</key><string>DriveExtractor.icns</string>
+    <key>CFBundleDocumentTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleTypeName</key><string>ZIP Archive</string>
+            <key>CFBundleTypeRole</key><string>Viewer</string>
+            <key>LSHandlerRank</key><string>Alternate</string>
+            <key>LSItemContentTypes</key><array><string>public.zip-archive</string></array>
+        </dict>
+    </array>
+    <key>LSMinimumSystemVersion</key><string>14.0</string>
+    <key>NSHighResolutionCapable</key><true/>
+    <key>SUFeedURL</key>
+    <string>https://github.com/paul-rodenburg/google-drive-extractor/releases/download/macos-updates/appcast.xml</string>
+    <key>SUEnableAutomaticChecks</key><true/>
+    <key>SUAutomaticallyUpdate</key><true/>
+    <key>SUVerifyUpdateBeforeExtraction</key><true/>
+    <key>SURequireSignedFeed</key><true/>
+    <key>SURequireFeedBundleIdentifier</key><true/>
+    <key>SUAllowsPackageUpdates</key><false/>
+    <key>SUEnableSystemProfiling</key><false/>
+</dict>
+</plist>
