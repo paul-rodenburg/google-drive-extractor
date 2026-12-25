@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Velopack" Version="1.2.161" />
+    <Compile Include="../DriveExtractor/ReleaseSource.cs" Link="ReleaseSource.cs" />
+    <Compile Include="../DriveExtractor/ReleaseNotes.cs" Link="ReleaseNotes.cs" />
+    <None Include="../versions.md" Link="versions.md" CopyToOutputDirectory="PreserveNewest" />
+    <Compile Include="../DriveExtractor/Preferences.cs" Link="Preferences.cs" />
+    <ProjectReference Include="../DriveExtractor.Core/DriveExtractor.Core.csproj" />
+  </ItemGroup>
+</Project>
