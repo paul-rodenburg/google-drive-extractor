@@ -8,7 +8,7 @@ $Root = $PSScriptRoot
 $Project = Join-Path $Root 'DriveExtractor\DriveExtractor.csproj'
 $Artifacts = Join-Path $Root 'artifacts'
 $Publish = Join-Path $Artifacts 'DriveExtractor'
-$Release = Join-Path $Root 'releases'
+$Releases = Join-Path $Root 'releases'
 $Stage = Join-Path $Artifacts ("vpk-" + [guid]::NewGuid().ToString('N'))
 if (!(Test-Path -LiteralPath $Project)) { throw "Project not found: $Project" }
 
@@ -22,6 +22,7 @@ $Headings = [regex]::Matches($History, '(?m)^##[ \t]+(\d+\.\d+(?:\.\d+)?)[ \t]*\
 if (!$Headings.Count) { throw 'Add a version heading such as ## 1.0 to versions.md.' }
 if (!$Version) { $Version = $Headings[0].Groups[1].Value }
 $Version = Get-PackageVersion $Version
+$Release = Join-Path $Releases $Version
 $Entries = @{}
 for ($i = 0; $i -lt $Headings.Count; $i++) {
     $Key = Get-PackageVersion $Headings[$i].Groups[1].Value
@@ -33,7 +34,7 @@ for ($i = 0; $i -lt $Headings.Count; $i++) {
 if (!$Entries[$Version]) { throw "Missing release notes for $Version in versions.md." }
 $NotesName = "DriveExtractor-$Version-notes.md"
 $Notes = Join-Path $Stage $NotesName
-foreach ($Directory in @($Artifacts, $Publish, $Release)) {
+foreach ($Directory in @($Artifacts, $Publish, $Releases, $Release)) {
     if ((Test-Path -LiteralPath $Directory) -and
         ((Get-Item -LiteralPath $Directory).Attributes -band [IO.FileAttributes]::ReparsePoint)) {
         throw "Refusing to build in a linked directory: $Directory"
@@ -46,7 +47,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Velopack tool restore failed.' }
 
     if (Test-Path -LiteralPath $Publish) { Remove-Item -LiteralPath $Publish -Recurse -Force }
-    New-Item -ItemType Directory -Force -Path $Publish, $Release, $Stage | Out-Null
+    New-Item -ItemType Directory -Force -Path $Publish, $Releases, $Stage | Out-Null
     [IO.File]::WriteAllText($Notes, $Entries[$Version], [Text.UTF8Encoding]::new($false))
     dotnet publish $Project -c Release -r win-x64 --self-contained true -o $Publish '-p:Platform=x64' '-p:PublishSingleFile=false' '-p:PublishTrimmed=false' "-p:Version=$Version"
     if ($LASTEXITCODE -ne 0) { throw 'Publish failed.' }
@@ -95,6 +96,20 @@ try {
     if (!$Entry.NotesMarkdown -or $Entry.NotesMarkdown.Trim().Replace("`r", '') -cne $Entries[$Version].Replace("`r", '')) {
         throw 'Update feed is missing the selected Markdown release notes.'
     }
+
+    # Keep the previous output available until the replacement packages have passed validation.
+    if (Test-Path -LiteralPath $Release) {
+        $ExistingRelease = Get-Item -LiteralPath $Release -Force
+        $ExpectedPath = [IO.Path]::GetFullPath($Release)
+        if (!$ExistingRelease.PSIsContainer -or $ExistingRelease.FullName -ne $ExpectedPath -or
+            ($ExistingRelease.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
+            ((Get-Item -LiteralPath $Releases -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+            throw "Refusing to clear an unexpected release directory: $Release"
+        }
+        Remove-Item -LiteralPath $ExpectedPath -Force -Recurse
+    }
+    New-Item -ItemType Directory -Path $Release | Out-Null
+
     foreach ($Asset in $Assets.Keys) {
         $Destination = Join-Path $Release $Assets[$Asset]
         Move-Item -LiteralPath (Join-Path $Stage $Asset) -Destination $Destination -Force

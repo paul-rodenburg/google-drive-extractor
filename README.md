@@ -32,12 +32,12 @@ Install the .NET 10 SDK. Run these commands from PowerShell in the repository ro
 ```powershell
 .\build.ps1
 dotnet run --project DriveExtractor.Tests
-dotnet run --project DriveExtractor.Tests -- --verify-release releases
+dotnet run --project DriveExtractor.Tests -- --verify-release releases/1.0.0
 ```
 
-The first version heading sets the release version. You can also select an existing section with `-Version 1.0`. The app displays **1.0** and Velopack uses **1.0.0**. Keep the application ID `DriveExtractor` and channel `win` unchanged. Use `-SkipInstaller` for a portable-only build that leaves the update feed unchanged.
+The first version heading sets the release version. You can also select an existing section with `-Version 1.0`. The app displays **1.0** and Velopack uses **1.0.0**. Each successful build replaces that version's folder under `releases\`. For example, version 1.0 builds to `releases\1.0.0\`. Keep the application ID `DriveExtractor` and channel `win` unchanged. Use `-SkipInstaller` to replace the selected version's folder with only the portable ZIP.
 
-Create a **public, stable GitHub release** tagged with the matching version, for example `v1.0`. Open [versions.md](versions.md) in your editor. Copy the text below the newest `##` version heading up to the next version heading and paste it into the GitHub release description. Attach these four files from the same build in `releases\`.
+Create a **public, stable GitHub release** tagged with the matching version, for example `v1.0`. Open [versions.md](versions.md) in your editor. Copy the text below the newest `##` version heading up to the next version heading and paste it into the GitHub release description. Attach these four files from the same version folder in `releases\`.
 
 - `DriveExtractor-1.0.0-Setup-x64.exe` installs the app.
 - `DriveExtractor-1.0.0-Portable-x64.zip` provides the portable app.
