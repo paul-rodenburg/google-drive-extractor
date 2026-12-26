@@ -17,7 +17,7 @@ public static class Extractor
     }
 
     public static void Extract(MergePlan plan, string destination, IProgress<Transfer>? progress = null,
-        CancellationToken token = default, bool preserveDates = true)
+        CancellationToken token = default, bool preserveDates = true, Node? selection = null)
     {
         token.ThrowIfCancellationRequested();
         destination = Path.GetFullPath(destination);
@@ -25,7 +25,8 @@ public static class Extractor
         if (!Directory.Exists(parent)) throw new DirectoryNotFoundException(parent);
         if (Path.Exists(destination)) throw new IOException("The output folder already exists. Choose a new location.");
         string volume = Path.GetPathRoot(parent)!;
-        if (!volume.StartsWith(@"\\") && new DriveInfo(volume).AvailableFreeSpace < plan.Root.Bytes)
+        long bytes = selection?.Bytes ?? plan.Root.Bytes;
+        if (!volume.StartsWith(@"\\") && new DriveInfo(volume).AvailableFreeSpace < bytes)
             throw new IOException("There is not enough free space. Choose another drive.");
 
         // Stage on the destination volume. Only publish a complete, verified tree.
@@ -34,7 +35,7 @@ public static class Extractor
         Directory.CreateDirectory(staging);
         try
         {
-            WriteFiles(plan, staging, progress, token, preserveDates);
+            WriteFiles(plan, staging, progress, token, preserveDates, selection);
             token.ThrowIfCancellationRequested();
             Directory.Move(staging, destination);
         }
@@ -50,17 +51,41 @@ public static class Extractor
     }
 
     private static void WriteFiles(MergePlan plan, string staging, IProgress<Transfer>? progress,
-        CancellationToken token, bool preserveDates)
+        CancellationToken token, bool preserveDates, Node? selection)
     {
+        var folders = plan.Folders;
+        var filesBySource = plan.FilesBySource;
+        int pathStart = 0;
+        if (selection != null)
+        {
+            pathStart = selection.RelativePath.Length - selection.Name.Length;
+            folders = [];
+            filesBySource = plan.Archives.Select(_ => new List<Node>()).ToArray();
+
+            void Include(Node item)
+            {
+                token.ThrowIfCancellationRequested();
+                if (!item.IsFolder)
+                {
+                    filesBySource[item.Sources.Single()].Add(item);
+                    return;
+                }
+                folders.Add(item);
+                foreach (var child in item.Children) Include(child);
+            }
+
+            Include(selection);
+        }
+
         string Output(Node node)
         {
-            string path = Path.GetFullPath(Path.Combine(staging, node.RelativePath));
+            string path = Path.GetFullPath(Path.Combine(staging, node.RelativePath[pathStart..]));
             if (!path.StartsWith(staging + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException("A ZIP entry points outside the output folder.");
             return path;
         }
 
-        foreach (var folder in plan.Folders)
+        foreach (var folder in folders)
         {
             token.ThrowIfCancellationRequested();
             var dir = Directory.CreateDirectory(Output(folder));
@@ -75,6 +100,7 @@ public static class Extractor
         for (int i = 0; i < plan.Archives.Count; i++)
         {
             token.ThrowIfCancellationRequested();
+            if (selection != null && filesBySource[i].Count == 0) continue;
             Archive source = plan.Archives[i];
             using var zip = ZipFile.OpenRead(source.Path);
             var info = new FileInfo(source.Path);
@@ -82,7 +108,7 @@ public static class Extractor
             if (info.Length != source.Size || info.LastWriteTimeUtc != source.Changed ||
                 zip.Entries.Count != source.Members.Count) throw changed;
 
-            foreach (var node in plan.FilesBySource[i])
+            foreach (var node in filesBySource[i])
             {
                 token.ThrowIfCancellationRequested();
                 var member = node.Entry!;

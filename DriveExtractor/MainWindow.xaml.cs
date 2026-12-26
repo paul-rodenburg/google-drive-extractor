@@ -61,7 +61,7 @@ public sealed partial class MainWindow : Window
         if (args.Length != 0) await Import(args);
     }
 
-    private bool Available => active == null && !dialogOpen;
+    private bool Available => active == null && !dialogOpen && previewDrag == null;
 
     private async Task<bool> Dialog(string title, string body, string? action = null)
     {
@@ -225,6 +225,7 @@ public sealed partial class MainWindow : Window
     private void Display(MergePlan next)
     {
         plan = next;
+        PreviewDragStatus.Text = PreviewDragHint;
         bool empty = plan.Archives.Count == 0;
         Welcome.Visibility = Privacy.Visibility = HelpLabel.Visibility = empty ? Visibility.Visible : Visibility.Collapsed;
         AddMore.Visibility = Review.Visibility = Output.Visibility = empty ? Visibility.Collapsed : Visibility.Visible;

@@ -1,5 +1,10 @@
 # Google Drive Extractor
 
+## 1.0.1
+
+- Drag individual files and merged folders from the Combined preview into File Explorer to extract only those items.
+- Fixed a Windows drag initialization error that could stop a file or folder from being dragged out of the preview.
+
 ## 1.0
 
 Combine split Google Drive downloads into one folder and check the result before extracting.

@@ -107,6 +107,24 @@ try
     Check(Throws<IOException>(() => Extractor.Extract(plan, destination)) &&
           Extractor.NextDestination(root).EndsWith("(2)"), "Existing output untouched");
 
+    var travel = drive.Children.Single(n => n.Name == "Travel");
+    var folderDrop = Path.Combine(root, "folder-drop");
+    Extractor.Extract(plan, folderDrop, selection: travel);
+    Check(Directory.GetFileSystemEntries(folderDrop).Single() == Path.Combine(folderDrop, "Travel") &&
+          File.ReadAllText(Path.Combine(folderDrop, "Travel", "Paris", "Day 2.txt")) == "day 2" &&
+          File.ReadAllText(Path.Combine(folderDrop, "Travel", "Notes.txt")) == "original",
+          "Folder drag includes only its subtree and combines files from both ZIPs");
+
+    var renamed = travel.Children.Single(n => n.Renamed);
+    var fileDrop = Path.Combine(root, "file-drop");
+    Extractor.Extract(plan, fileDrop, selection: renamed);
+    Check(File.ReadAllText(Directory.GetFileSystemEntries(fileDrop).Single()) == "another copy" &&
+          File.Exists(Path.Combine(fileDrop, "notes (2).txt")), "File drag preserves the preview name");
+
+    var emptyDrop = Path.Combine(root, "empty-drop");
+    Extractor.Extract(plan, emptyDrop, selection: drive.Children.Single(n => n.Name == "Empty"));
+    Check(Directory.Exists(Path.Combine(emptyDrop, "Empty")), "Empty folders can be dragged out");
+
     var collision = MakeZip(Path.Combine(root, "conflict.zip"), ("test", "data"), ("test/more", "nested"),
         ("test.txt", "a"), ("test.txt", "b"), ("test.txt", "c"));
     var collisionPlan = MergePlan.Create([Archive.Read(collision)]);

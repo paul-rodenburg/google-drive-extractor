@@ -140,7 +140,7 @@
                             </ListView>
                             <TextBlock Grid.Row="2" Text="Drop more ZIPs or folders to add them." Style="{StaticResource Secondary}" FontSize="12" Margin="16"/>
                         </Grid>
-                        <Grid Grid.Column="1" Style="{StaticResource Card}" RowDefinitions="Auto,Auto,*">
+                        <Grid Grid.Column="1" Style="{StaticResource Card}" RowDefinitions="Auto,Auto,*,Auto">
                             <Grid ColumnDefinitions="*,Auto" Padding="16,12,10,10">
                                 <TextBlock Text="Combined preview" VerticalAlignment="Center" FontWeight="SemiBold" FontSize="16"/>
                                 <Button x:Name="ExpandButton" Grid.Column="1" Content="Expand all" Style="{StaticResource SubtleButtonStyle}" Click="ToggleAll"/>
@@ -156,7 +156,9 @@
                                       AutomationProperties.Name="Merged files and folders">
                                 <ListView.ItemTemplate>
                                     <DataTemplate x:DataType="local:TreeRow">
-                                        <Grid ColumnDefinitions="*,96,76" ToolTipService.ToolTip="{x:Bind Detail}" AutomationProperties.Name="{x:Bind Detail}">
+                                        <Grid ColumnDefinitions="*,96,76" Background="Transparent" Tag="{x:Bind Item}"
+                                              CanDrag="True" DragStarting="PreviewDragStarting" DropCompleted="PreviewDropCompleted"
+                                              ToolTipService.ToolTip="{x:Bind Detail}" AutomationProperties.Name="{x:Bind Detail}">
                                             <Grid Margin="{x:Bind Indent}" ColumnDefinitions="18,26,*">
                                                 <FontIcon Glyph="{x:Bind Chevron}" FontSize="11" HorizontalAlignment="Left"/>
                                                 <FontIcon Grid.Column="1" Glyph="{x:Bind Glyph}" Foreground="{x:Bind IconBrush}" FontSize="17" HorizontalAlignment="Left"/>
@@ -170,6 +172,10 @@
                                     </DataTemplate>
                                 </ListView.ItemTemplate>
                             </ListView>
+                            <TextBlock Grid.Row="3" x:Name="PreviewDragStatus" Margin="16,4,16,12" FontSize="12"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"
+                                       AutomationProperties.LiveSetting="Polite"
+                                       Text="Drag a file or folder to File Explorer to extract it there."/>
                         </Grid>
                     </Grid>
                     <StackPanel Grid.Row="2" x:Name="Output" Visibility="Collapsed" Spacing="12">
