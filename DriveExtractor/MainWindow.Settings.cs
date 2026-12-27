@@ -8,9 +8,7 @@ namespace DriveExtractor;
 
 public sealed partial class MainWindow
 {
-    private static readonly string PreferencesPath = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "GoogleDriveExtractor", "settings.json");
+    private static readonly string PreferencesPath = Path.Combine(Program.DataDirectory, "settings.json");
     private Preferences preferences = new();
     private bool syncingSettings;
 
@@ -22,24 +20,42 @@ public sealed partial class MainWindow
             ShowPreferenceError("Could not read settings. Using defaults. " + ex.Message);
         }
 
+        ApplyLanguage();
+        InterfacePicker.ItemsSource = Localizer.Names;
         ShowSettings();
         ApplyTheme();
         IncludeSubfolders.Toggled += SaveSwitches;
         OpenWhenDone.Toggled += SaveSwitches;
         PreserveDates.Toggled += SaveSwitches;
-        ThemeChoice.SelectionChanged += SaveChoices;
+        ThemePicker.SelectionChanged += SaveChoices;
+        InterfacePicker.SelectionChanged += LanguageChanged;
         PreviewChoice.SelectionChanged += SaveChoices;
+        foreach (var toggle in new[] { WatchSwitch, GroupSwitch, NotifySwitch, RecycleSwitch })
+            toggle.Toggled += SaveSwitches;
+        WorkerChoice.SelectionChanged += SaveChoices;
+        Patterns.LostFocus += (_, _) => SavePreferences(preferences with { Exclusions = Patterns.Text.Trim() });
+        ExplorerSwitch.Toggled += ExplorerToggled;
+        ConfigureWindows();
     }
 
     private void ShowSettings()
     {
         syncingSettings = true;
+        GroupSwitch.IsOn = preferences.GroupDownloads;
+        WatchSwitch.IsOn = preferences.WatchDownloads;
+        NotifySwitch.IsOn = preferences.Notifications;
+        RecycleSwitch.IsOn = preferences.OfferCleanup;
+        ExplorerSwitch.IsOn = ShellIntegration.Enabled;
+        WorkerChoice.SelectedIndex = Array.IndexOf(new[] { 1, 2, 4, 8 }, preferences.Workers);
+        Patterns.Text = preferences.Exclusions;
         IncludeSubfolders.IsOn = preferences.IncludeSubfolders;
         PreserveDates.IsOn = preferences.PreserveDates;
         OpenWhenDone.IsOn = preferences.OpenWhenDone;
-        ThemeChoice.SelectedIndex = (int)preferences.Theme;
+        Prereleases.IsOn = preferences.Beta;
+        ThemePicker.SelectedIndex = (int)preferences.Theme;
+        InterfacePicker.SelectedIndex = LanguageIndex;
         PreviewChoice.SelectedIndex = (int)preferences.Preview;
-        FolderLabel.Text = preferences.OutputDirectory ?? "Next to the first ZIP file";
+        FolderLabel.Text = preferences.OutputDirectory ?? L("Next to the first ZIP file");
         ToolTipService.SetToolTip(FolderLabel, FolderLabel.Text);
         ResetFolder.Visibility = preferences.OutputDirectory == null ? Visibility.Collapsed : Visibility.Visible;
         syncingSettings = false;
@@ -51,6 +67,10 @@ public sealed partial class MainWindow
         SavePreferences(preferences with
         {
             IncludeSubfolders = IncludeSubfolders.IsOn,
+            GroupDownloads = GroupSwitch.IsOn,
+            WatchDownloads = WatchSwitch.IsOn,
+            Notifications = NotifySwitch.IsOn,
+            OfferCleanup = RecycleSwitch.IsOn,
             PreserveDates = PreserveDates.IsOn,
             OpenWhenDone = OpenWhenDone.IsOn
         });
@@ -58,10 +78,11 @@ public sealed partial class MainWindow
 
     private void SaveChoices(object sender, SelectionChangedEventArgs e)
     {
-        if (syncingSettings || ThemeChoice.SelectedIndex < 0 || PreviewChoice.SelectedIndex < 0) return;
+        if (syncingSettings || ThemePicker.SelectedIndex < 0 || PreviewChoice.SelectedIndex < 0) return;
         SavePreferences(preferences with
         {
-            Theme = (AppTheme)ThemeChoice.SelectedIndex,
+            Theme = (AppTheme)ThemePicker.SelectedIndex,
+            Workers = 1 << Math.Max(0, WorkerChoice.SelectedIndex),
             Preview = (PreviewMode)PreviewChoice.SelectedIndex
         });
     }
@@ -92,7 +113,12 @@ public sealed partial class MainWindow
             return;
         }
         preferences = next;
+        ApplyLanguage();
+        if (previous.JumpList != next.JumpList) PublishJumpList(true);
+        if (previous.RestoreJobs != next.RestoreJobs) SaveWorkspace();
         PreferenceError.IsOpen = false;
+        if (previous.WatchDownloads != next.WatchDownloads || previous.Notifications != next.Notifications)
+            ConfigureWindows();
         if (previous.Theme != next.Theme) ApplyTheme();
         if (previous.OutputDirectory != next.OutputDirectory)
         {
@@ -104,30 +130,33 @@ public sealed partial class MainWindow
 
     private void ShowPreferenceError(string message)
     {
-        PreferenceError.Message = message;
+        PreferenceError.Message = L(message);
         PreferenceError.IsOpen = true;
         SettingsPage.ChangeView(null, 0, null);
     }
 
     private void ApplyTheme()
     {
-        Root.RequestedTheme = preferences.Theme switch
+        var theme = System.Windows.Forms.SystemInformation.HighContrast ? AppTheme.System : preferences.Theme;
+        Root.RequestedTheme = theme switch
         {
             AppTheme.Light => ElementTheme.Light,
             AppTheme.Dark => ElementTheme.Dark,
             _ => ElementTheme.Default
         };
-        Root.Background = new SolidColorBrush(preferences.Theme switch
-        {
-            AppTheme.Light => ColorHelper.FromArgb(255, 243, 243, 243),
-            AppTheme.Dark => ColorHelper.FromArgb(255, 32, 32, 32),
-            _ => Colors.Transparent
-        });
-        AppWindow.TitleBar.ButtonForegroundColor = preferences.Theme switch
-        {
-            AppTheme.Light => Colors.Black,
-            AppTheme.Dark => Colors.White,
-            _ => null
-        };
+        // Mica follows the element theme. Without it, paint the matching Windows background.
+        Root.Background = new SolidColorBrush(preferences.Mica || System.Windows.Forms.SystemInformation.HighContrast ? Colors.Transparent :
+            Root.ActualTheme == ElementTheme.Dark ? ColorHelper.FromArgb(255, 32, 32, 32) : ColorHelper.FromArgb(255, 243, 243, 243));
+        UpdateCaption();
+    }
+    private void UpdateCaption()
+    {
+        if (AppWindow?.TitleBar is not { } title) return;
+        bool dark = Root.ActualTheme == ElementTheme.Dark;
+        title.ButtonForegroundColor = dark ? Colors.White : Colors.Black;
+        title.ButtonHoverForegroundColor = title.ButtonPressedForegroundColor = title.ButtonForegroundColor;
+        title.ButtonBackgroundColor = title.ButtonInactiveBackgroundColor = Colors.Transparent;
+        title.ButtonHoverBackgroundColor = dark ? ColorHelper.FromArgb(30, 255, 255, 255) : ColorHelper.FromArgb(20, 0, 0, 0);
+        title.ButtonPressedBackgroundColor = title.ButtonHoverBackgroundColor;
     }
 }

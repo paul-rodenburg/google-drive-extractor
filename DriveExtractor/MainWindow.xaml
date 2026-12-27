@@ -4,7 +4,7 @@
     xmlns:local="using:DriveExtractor"
     Title="Google Drive Extractor">
     <Window.SystemBackdrop><MicaBackdrop /></Window.SystemBackdrop>
-    <Grid x:Name="Root" RowDefinitions="Auto,*" Background="Transparent" AllowDrop="True"
+    <Grid x:Name="Root" KeyDown="GlobalKey" SizeChanged="WindowResized" RowDefinitions="Auto,*,Auto" Background="Transparent" AllowDrop="True"
           DragOver="OnDragOver" DragLeave="OnDragLeave" Drop="OnDrop" Loaded="OnLoaded">
         <Grid.Resources>
             <Style x:Key="Secondary" TargetType="TextBlock">
@@ -15,44 +15,52 @@
                 <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}"/>
                 <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}"/>
                 <Setter Property="BorderThickness" Value="1"/>
-                <Setter Property="CornerRadius" Value="10"/>
+                <Setter Property="CornerRadius" Value="8"/>
             </Style>
             <Style x:Key="Row" TargetType="ListViewItem">
                 <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
                 <Setter Property="Padding" Value="8,0"/>
                 <Setter Property="MinHeight" Value="36"/>
             </Style>
+            <Style x:Key="CompactRow" TargetType="ListViewItem">
+                <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                <Setter Property="Padding" Value="8,0"/>
+                <Setter Property="MinHeight" Value="26"/>
+            </Style>
             <Style x:Key="SettingRow" TargetType="Grid">
-                <Setter Property="ColumnSpacing" Value="16"/>
+                <Setter Property="ColumnSpacing" Value="14"/>
                 <Setter Property="Padding" Value="20,14"/>
-                <Setter Property="MinHeight" Value="62"/>
             </Style>
             <Style x:Key="SettingDescription" TargetType="TextBlock">
                 <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}"/>
                 <Setter Property="TextWrapping" Value="Wrap"/>
-                <Setter Property="FontSize" Value="13"/>
             </Style>
-            <Style x:Key="SettingGroup" TargetType="TextBlock">
-                <Setter Property="FontWeight" Value="SemiBold"/>
-                <Setter Property="FontSize" Value="15"/>
-                <Setter Property="Margin" Value="0,14,0,2"/>
+            <Style x:Key="SettingGroup" TargetType="TextBlock" BasedOn="{StaticResource SubtitleTextBlockStyle}">
+                <Setter Property="Margin" Value="0,20,0,10"/>
             </Style>
             <Style x:Key="SettingDivider" TargetType="Border">
                 <Setter Property="Height" Value="1"/>
                 <Setter Property="Background" Value="{ThemeResource DividerStrokeColorDefaultBrush}"/>
             </Style>
         </Grid.Resources>
-        <Grid x:Name="TitleStrip" Height="42" ColumnDefinitions="Auto,*" Background="Transparent">
-            <Image Source="Logo.png" Width="21" Margin="16,0,9,0"/>
-            <TextBlock Grid.Column="1" Text="Google Drive Extractor" FontSize="13" VerticalAlignment="Center"/>
-        </Grid>
+        <StackPanel x:Name="TitleStrip" Height="44" Orientation="Horizontal" Background="Transparent" Padding="16,0,0,0" Spacing="10">
+            <Image Source="Logo.png" Width="22" Height="22"/>
+            <TextBlock Text="Google Drive Extractor" FontSize="12" VerticalAlignment="Center"/>
+        </StackPanel>
         <NavigationView Grid.Row="1" x:Name="Sidebar" IsBackButtonVisible="Collapsed"
                         IsSettingsVisible="False" IsTitleBarAutoPaddingEnabled="False"
-                        PaneDisplayMode="Auto" OpenPaneLength="200" ExpandedModeThresholdWidth="1080"
+                        PaneDisplayMode="Auto" OpenPaneLength="248" ExpandedModeThresholdWidth="1080"
                         CompactModeThresholdWidth="660" AlwaysShowHeader="False">
             <NavigationView.MenuItems>
-                <NavigationViewItem x:Name="ExtractTab" Content="Extract" IsSelected="True">
-                    <NavigationViewItem.Icon><FontIcon Glyph="&#xE896;"/></NavigationViewItem.Icon>
+                <NavigationViewItem x:Name="ExtractTab" Content="New extraction" IsSelected="True" ToolTipService.ToolTip="Start a new extraction">
+                    <NavigationViewItem.Icon><FontIcon Glyph="&#xE710;"/></NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItem x:Name="QueueTab" Content="Queue" Icon="List">
+                    <NavigationViewItem.InfoBadge><InfoBadge x:Name="QueueCount" Visibility="Collapsed"/></NavigationViewItem.InfoBadge>
+                </NavigationViewItem>
+                <NavigationViewItem x:Name="SavedTab" Content="Saved jobs" Icon="Save"/>
+                <NavigationViewItem x:Name="ActivityTab" Content="History">
+                    <NavigationViewItem.Icon><FontIcon Glyph="&#xE81C;"/></NavigationViewItem.Icon>
                 </NavigationViewItem>
             </NavigationView.MenuItems>
             <NavigationView.FooterMenuItems>
@@ -61,14 +69,20 @@
                 </NavigationViewItem>
             </NavigationView.FooterMenuItems>
             <Grid>
-                <Grid x:Name="Workspace" Padding="28,24,28,24" RowSpacing="20" RowDefinitions="Auto,*,Auto">
-                    <Grid ColumnDefinitions="*,Auto">
+                <Grid x:Name="Workspace" Padding="22,16" RowSpacing="12" RowDefinitions="Auto,*,Auto">
+                    <Grid x:Name="JobHeader" ColumnDefinitions="*,Auto">
                         <StackPanel Spacing="4" VerticalAlignment="Center">
-                            <TextBlock x:Name="Heading" Text="Combine Drive ZIPs" FontSize="28" FontWeight="SemiBold"/>
+                            <TextBlock x:Name="Heading" Text="Combine Drive ZIPs" Style="{StaticResource TitleTextBlockStyle}" TextTrimming="CharacterEllipsis"/>
                             <TextBlock x:Name="Summary" Style="{StaticResource Secondary}"
                                        Text="Restore a split Google Drive download to a single folder."/>
                         </StackPanel>
                         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                            <Button x:Name="NewJobButton" Visibility="Collapsed" Click="NewJob" ToolTipService.ToolTip="Start another extraction and keep your jobs">
+                                <StackPanel Orientation="Horizontal" Spacing="7">
+                                    <FontIcon Glyph="&#xE72B;" FontSize="14"/>
+                                    <TextBlock Text="New job"/>
+                                </StackPanel>
+                            </Button>
                             <StackPanel x:Name="AddMore" Visibility="Collapsed" Orientation="Horizontal" Spacing="8">
                                 <Button Click="ChooseZips">
                                     <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE710;" FontSize="15"/><TextBlock Text="Add ZIPs"/></StackPanel>
@@ -77,6 +91,7 @@
                                     <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE8B7;" FontSize="15"/><TextBlock Text="Add folder"/></StackPanel>
                                 </Button>
                             </StackPanel>
+                            <Button x:Name="BatchButton" Visibility="Collapsed" Click="BatchClicked"/>
                             <Button Style="{StaticResource SubtleButtonStyle}" Click="ShowHelp" ToolTipService.ToolTip="How it works" AutomationProperties.Name="How it works">
                                 <StackPanel Orientation="Horizontal" Spacing="8">
                                     <FontIcon Glyph="&#xE897;" FontSize="16"/>
@@ -88,10 +103,15 @@
                     <Grid Grid.Row="1" x:Name="Welcome" Style="{StaticResource Card}">
                         <Rectangle RadiusX="10" RadiusY="10" Stroke="{ThemeResource AccentTextFillColorPrimaryBrush}"
                                    StrokeThickness="1.5" StrokeDashArray="5,4" Opacity=".45"/>
-                        <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
-                            <Image Width="225" Height="136" Source="Combine.svg" Margin="0,0,0,20"/>
-                            <TextBlock Text="Drop your ZIP files here" FontSize="23" FontWeight="SemiBold" HorizontalAlignment="Center"/>
-                            <TextBlock Text="Add all parts of one download, or drop the folder that contains them."
+                        <ScrollViewer VerticalAlignment="Center" VerticalScrollBarVisibility="Auto">
+                        <StackPanel HorizontalAlignment="Center" Padding="12">
+                            <InfoBar x:Name="Intro" Title="Welcome" Message="Try the sample to learn how split downloads fit together." Closed="IntroClosed">
+                                <InfoBar.ActionButton><Button Content="Take a tour" Click="Tour"/></InfoBar.ActionButton>
+                            </InfoBar>
+                            <TextBlock Text="1   Add ZIPs     →     2   Review files     →     3   Extract" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,10"/>
+                            <Image Width="180" Height="98" Source="Combine.svg" Margin="0,0,0,20"/>
+                            <TextBlock Text="Drop ZIPs or a folder here" FontSize="23" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+                            <TextBlock Text="Add multiple ZIPs or a folder. Supported files include standard ZIP and ZIP64."
                                        Style="{StaticResource Secondary}" Margin="0,7,0,24" HorizontalAlignment="Center"/>
                             <StackPanel Orientation="Horizontal" Spacing="12" HorizontalAlignment="Center">
                                 <Button Click="ChooseZips" Padding="20,10" Style="{StaticResource AccentButtonStyle}">
@@ -105,118 +125,273 @@
                                     </StackPanel>
                                 </Button>
                             </StackPanel>
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="8" Margin="0,8">
+                                <HyperlinkButton Content="Google Drive…" Click="CloudClicked"/>
+                                <HyperlinkButton Content="Try an example" Click="ExampleClicked"/>
+                                <HyperlinkButton Content="Take a tour" Click="Tour"/>
+                            </StackPanel>
+                            <StackPanel x:Name="HomeRecent" Spacing="4" MaxWidth="530"/>
                         </StackPanel>
+                        </ScrollViewer>
                     </Grid>
                     <StackPanel Grid.Row="2" x:Name="Privacy" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
                         <FontIcon Glyph="&#xE72E;" FontSize="14" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
-                        <TextBlock Text="Files stay on your PC. Your original ZIPs are never changed." Style="{StaticResource Secondary}" FontSize="13"/>
+                        <TextBlock Text="Files stay on your PC. Original ZIPs are kept unless you confirm cleanup." Style="{StaticResource Secondary}" FontSize="13"/>
                     </StackPanel>
 
-                    <Grid Grid.Row="1" x:Name="Review" Visibility="Collapsed" ColumnDefinitions="2*,3*" ColumnSpacing="16">
-                        <Grid Style="{StaticResource Card}" RowDefinitions="Auto,*,Auto">
-                            <Grid ColumnDefinitions="*,Auto" Padding="16,12,10,10">
+                    <ContentControl Grid.Row="1" x:Name="Review" Visibility="Collapsed" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
+                    <Grid ColumnSpacing="4">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition x:Name="ZipWidth" Width="30*" MinWidth="202"/>
+                            <ColumnDefinition x:Name="SplitterWidth" Width="8"/>
+                            <ColumnDefinition Width="70*" MinWidth="320"/>
+                        </Grid.ColumnDefinitions>
+                        <Border x:Name="PanelGrip" Grid.Column="1" Background="Transparent" ManipulationMode="TranslateX" ManipulationDelta="ResizePanels" ToolTipService.ToolTip="Drag to resize the ZIP list">
+                            <Border Width="3" Height="48" CornerRadius="2" Background="{ThemeResource ControlStrongFillColorDefaultBrush}"/>
+                        </Border>
+                        <Grid x:Name="SourcePane" Style="{StaticResource Card}" RowDefinitions="Auto,*,Auto">
+                            <Grid ColumnDefinitions="*,Auto" Padding="12,6,6,4">
                                 <TextBlock x:Name="SourceCount" FontWeight="SemiBold" FontSize="16" VerticalAlignment="Center"/>
-                                <Button Grid.Column="1" Content="Clear all" Style="{StaticResource SubtleButtonStyle}" Click="Clear"/>
+                                <Button Grid.Column="1" AutomationProperties.AutomationId="ClearImports" ToolTipService.ToolTip="Remove this job" AutomationProperties.Name="Remove this job" Style="{StaticResource SubtleButtonStyle}" Click="RemoveCurrentJob">
+                                    <FontIcon Glyph="&#xE711;" FontSize="12"/>
+                                </Button>
                             </Grid>
-                            <ListView Grid.Row="1" x:Name="Sources" SelectionMode="None" ItemContainerStyle="{StaticResource Row}"
+                            <ListView Grid.Row="1" x:Name="Sources" SelectionMode="Single" SelectionChanged="SourceChanged" ItemContainerStyle="{StaticResource Row}"
                                       Padding="4,0" AutomationProperties.Name="Imported ZIP files">
                                 <ListView.ItemTemplate>
                                     <DataTemplate x:DataType="local:SourceRow">
-                                        <Grid ColumnDefinitions="Auto,*,Auto" Padding="0,10" ColumnSpacing="10" ToolTipService.ToolTip="{x:Bind Path}">
-                                            <Border Background="{ThemeResource AccentFillColorDefaultBrush}" Padding="7,4" CornerRadius="5" VerticalAlignment="Center">
-                                                <TextBlock Text="{x:Bind Label}" FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}"/>
+                                        <Grid ColumnDefinitions="Auto,*,Auto" Padding="{x:Bind Spacing}" ColumnSpacing="10" ToolTipService.ToolTip="{x:Bind Path}">
+                                            <Border Background="{x:Bind Color}" Padding="7,4" CornerRadius="5" VerticalAlignment="Center">
+                                                <TextBlock Text="{x:Bind Label}" FontSize="12" FontWeight="SemiBold" Foreground="{x:Bind BadgeText}"/>
                                             </Border>
                                             <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="3">
                                                 <TextBlock Text="{x:Bind Name}" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" FontWeight="SemiBold"/>
                                                 <TextBlock Text="{x:Bind Detail}" Style="{StaticResource Secondary}" FontSize="12"/>
                                             </StackPanel>
-                                            <Button Grid.Column="2" Style="{StaticResource SubtleButtonStyle}" Click="RemoveSource"
-                                                    Tag="{x:Bind Path}" ToolTipService.ToolTip="Remove from preview" AutomationProperties.Name="Remove ZIP">
+                                            <Button Grid.Column="2" Style="{StaticResource SubtleButtonStyle}" Click="RemoveSource" AutomationProperties.AutomationId="{x:Bind Name}"
+                                                    Tag="{x:Bind Path}" ToolTipService.ToolTip="{x:Bind RemoveTip}" AutomationProperties.Name="{x:Bind RemoveTip}">
                                                 <FontIcon FontSize="12" Glyph="&#xE711;"/>
                                             </Button>
                                         </Grid>
                                     </DataTemplate>
                                 </ListView.ItemTemplate>
                             </ListView>
-                            <TextBlock Grid.Row="2" Text="Drop more ZIPs or folders to add them." Style="{StaticResource Secondary}" FontSize="12" Margin="16"/>
+                            <Grid Grid.Row="2" Padding="8" ColumnDefinitions="*,*" ColumnSpacing="6" RowDefinitions="Auto,Auto" RowSpacing="4">
+                                <Button Grid.Row="1" Grid.ColumnSpan="2" HorizontalAlignment="Stretch" Content="Check download set" Click="PartsClicked"/>
+                                <Button AutomationProperties.AutomationId="Verify" HorizontalAlignment="Stretch" Click="VerifyClicked" Content="Verify" ToolTipService.ToolTip="Check every ZIP in this group"/>
+                                <Button Grid.Column="1" AutomationProperties.AutomationId="Duplicates" HorizontalAlignment="Stretch" Click="DuplicatesClicked" Content="Duplicates" ToolTipService.ToolTip="Find identical files"/>
+                            </Grid>
                         </Grid>
-                        <Grid Grid.Column="1" Style="{StaticResource Card}" RowDefinitions="Auto,Auto,*,Auto">
-                            <Grid ColumnDefinitions="*,Auto" Padding="16,12,10,10">
-                                <TextBlock Text="Combined preview" VerticalAlignment="Center" FontWeight="SemiBold" FontSize="16"/>
-                                <Button x:Name="ExpandButton" Grid.Column="1" Content="Expand all" Style="{StaticResource SubtleButtonStyle}" Click="ToggleAll"/>
+                        <Grid Grid.Column="2" Style="{StaticResource Card}" RowDefinitions="Auto,Auto,*,Auto">
+                            <Grid ColumnDefinitions="*,Auto,Auto,Auto" Padding="10,10,8,6" ColumnSpacing="6">
+                                <ToggleButton Grid.Column="3" x:Name="AdvancedButton" VerticalAlignment="Bottom" Content="Advanced tools" Click="AdvancedClicked" ToolTipService.ToolTip="Show filters, the ZIP list and more tools"/>
+                                <StackPanel Spacing="4">
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <TextBlock x:Name="PreviewHeading" Text="Extraction preview" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                        <Button x:Name="FocusButton" Padding="5,2" Style="{StaticResource SubtleButtonStyle}" Click="FocusPreview" AutomationProperties.Name="Full-screen preview" ToolTipService.ToolTip="Full-screen preview (F11)"><FontIcon FontSize="13" Glyph="&#xE740;"/></Button>
+                                        <Button x:Name="SourcesButton" Padding="5,2" Style="{StaticResource SubtleButtonStyle}" Click="ToggleSources" AutomationProperties.Name="Show or hide the ZIP list" ToolTipService.ToolTip="Show or hide the ZIP list"><FontIcon FontSize="13" Glyph="&#xE89F;"/></Button>
+                                    </StackPanel>
+                                    <TextBox x:Name="Search" PlaceholderText="Name or extension" AutomationProperties.Name="Search extraction preview" TextChanged="SearchChanged"/>
+                                </StackPanel>
+                                <Button Grid.Column="1" x:Name="FilterButton" VerticalAlignment="Bottom" Content="Filter" Click="FilterClicked"/>
+                                <DropDownButton x:Name="ToolsButton" Grid.Column="2" VerticalAlignment="Bottom" AutomationProperties.AutomationId="PreviewTools" Content="Tools">
+                                    <DropDownButton.Flyout>
+                                        <MenuFlyout>
+                                            <MenuFlyoutItem x:Name="UndoButton" Text="Undo last edit" Click="UndoClicked"/>
+                                            <MenuFlyoutItem x:Name="ExpandButton" Text="Expand all" Click="ToggleAll"/>
+                                            <MenuFlyoutItem Text="Sort and select by type…" Click="SortTypes"/>
+                                            <MenuFlyoutSubItem Text="View and compare">
+                                                <MenuFlyoutItem Text="Extraction summary…" Click="PreviewOutput"/>
+                                                <MenuFlyoutItem Text="Check download set" Click="PartsClicked"/>
+                                                <MenuFlyoutItem Text="Thumbnails" Click="Thumbnails"/>
+                                                <MenuFlyoutItem Text="Folder sizes" Click="SizeChart"/>
+                                                <MenuFlyoutItem Text="Original and output paths" Click="BeforeAfter"/>
+                                                <MenuFlyoutItem Text="Compare copies…" Click="CompareCopies"/>
+                                                <MenuFlyoutItem Text="Compare with a folder…" Click="CompareClicked"/>
+                                            </MenuFlyoutSubItem>
+                                            <MenuFlyoutSubItem Text="Selection and folders">
+                                                <MenuFlyoutItem Text="Select matching items" Click="SelectMatches"/>
+                                                <MenuFlyoutItem Text="Clear selection" Click="ClearChecks"/>
+                                                <MenuFlyoutItem Text="Exclude checked items" Click="ExcludeChecked"/>
+                                                <MenuFlyoutItem Text="Restore excluded items" Click="RestoreItems"/>
+                                                <MenuFlyoutSeparator/>
+                                                <MenuFlyoutItem Text="Remove shared outer folders" Click="StripClicked"/>
+                                                <MenuFlyoutItem Text="Use Takeout album titles" Click="AlbumsClicked"/>
+                                                <MenuFlyoutItem Text="Flatten folders" Click="FlattenClicked"/>
+                                            </MenuFlyoutSubItem>
+                                            <MenuFlyoutSeparator/>
+                                            <MenuFlyoutItem Text="Check paths and disk space" Click="CheckPaths"/>
+                                            <MenuFlyoutItem Text="Find missing parts in Downloads" Click="FindParts"/>
+                                            <MenuFlyoutItem Text="Create a single ZIP…" Click="ExportZip"/>
+                                            <MenuFlyoutItem Text="Commands…" Click="CommandsClicked"/>
+                                            <MenuFlyoutItem Text="Keyboard shortcuts…" Click="ShortcutsClicked"/>
+                                            <MenuFlyoutItem Text="Job options and presets…" Click="JobOptions"/>
+                                        </MenuFlyout>
+                                    </DropDownButton.Flyout>
+                                </DropDownButton>
                             </Grid>
-                            <Grid Grid.Row="1" Background="{ThemeResource SubtleFillColorSecondaryBrush}"
-                                  ColumnDefinitions="*,96,76" Padding="16,7,20,7">
-                                <TextBlock Text="Name" Style="{StaticResource Secondary}" FontSize="12"/>
-                                <TextBlock Grid.Column="1" Text="Source" Style="{StaticResource Secondary}" FontSize="12" HorizontalAlignment="Center"/>
-                                <TextBlock Grid.Column="2" Text="Size" Style="{StaticResource Secondary}" FontSize="12" HorizontalAlignment="Right"/>
-                            </Grid>
-                            <ListView Grid.Row="2" x:Name="Tree" Padding="4,4,8,6" ItemContainerStyle="{StaticResource Row}"
-                                      IsItemClickEnabled="True" ItemClick="ToggleFolder" SelectionMode="None"
+                            <StackPanel Grid.Row="1">
+                                <ScrollViewer HorizontalScrollMode="Auto" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                                    <StackPanel x:Name="FilterChips" Margin="10,0" Orientation="Horizontal" Spacing="5"/>
+                                </ScrollViewer>
+                                <Grid Background="{ThemeResource SubtleFillColorSecondaryBrush}" ColumnDefinitions="32,*,Auto" Padding="12,0">
+                                    <CheckBox x:Name="Master" MinWidth="0" Click="MasterClicked" ToolTipService.ToolTip="Select all matching items" AutomationProperties.Name="Select all matching items"/>
+                                    <TextBlock Grid.Column="1" VerticalAlignment="Center" x:Name="SelectionLabel" Style="{StaticResource Secondary}" FontSize="12" AutomationProperties.LiveSetting="Polite"/>
+                                    <HyperlinkButton Grid.Column="2" x:Name="ResetFilter" Click="ResetFilterClicked" FontSize="12" Content="Reset filters"/>
+                                </Grid>
+                            </StackPanel>
+                            <ListView Grid.Row="2" x:Name="Tree" SelectionChanged="InspectSelection" KeyDown="TreeKey" Padding="4,4,8,6" ItemContainerStyle="{StaticResource Row}"
+                                      SelectionMode="Single"
                                       AutomationProperties.Name="Merged files and folders">
                                 <ListView.ItemTemplate>
                                     <DataTemplate x:DataType="local:TreeRow">
-                                        <Grid ColumnDefinitions="*,96,76" Background="Transparent" Tag="{x:Bind Item}"
-                                              CanDrag="True" DragStarting="PreviewDragStarting" DropCompleted="PreviewDropCompleted"
+                                        <Grid Height="{x:Bind RowHeight}" ColumnDefinitions="32,*,82,74,34" Background="Transparent" Tag="{x:Bind Item}" PointerEntered="RowEntered" PointerExited="RowExited"
+                                              ContextRequested="RowMenu" CanDrag="True" DragStarting="PreviewDragStarting" DropCompleted="PreviewDropCompleted"
                                               ToolTipService.ToolTip="{x:Bind Detail}" AutomationProperties.Name="{x:Bind Detail}">
-                                            <Grid Margin="{x:Bind Indent}" ColumnDefinitions="18,26,*">
-                                                <FontIcon Glyph="{x:Bind Chevron}" FontSize="11" HorizontalAlignment="Left"/>
-                                                <FontIcon Grid.Column="1" Glyph="{x:Bind Glyph}" Foreground="{x:Bind IconBrush}" FontSize="17" HorizontalAlignment="Left"/>
-                                                <TextBlock Grid.Column="2" Text="{x:Bind Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                            <CheckBox MinWidth="0" Width="32" Margin="0,-6" Tag="{x:Bind Item}" IsChecked="{x:Bind Checked}" Click="CheckItem" AutomationProperties.Name="{x:Bind Name}" AutomationProperties.AutomationId="{x:Bind CheckId}"/>
+                                            <Grid Grid.Column="1" Margin="{x:Bind Indent}" ColumnDefinitions="18,23,*" Background="Transparent">
+                                                <Button Grid.ColumnSpan="2" Padding="0" Width="40" Tag="{x:Bind}" Click="OpenItem" Style="{StaticResource SubtleButtonStyle}" AutomationProperties.Name="{x:Bind Name}" AutomationProperties.AutomationId="{x:Bind OpenId}">
+                                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                                        <FontIcon Glyph="{x:Bind Chevron}" FontSize="11" Width="11"/>
+                                                        <FontIcon Glyph="{x:Bind Glyph}" Foreground="{x:Bind IconBrush}" FontSize="17"/>
+                                                    </StackPanel>
+                                                </Button>
+                                                <Border Grid.Column="2" Background="Transparent" Tag="{x:Bind}" Tapped="ToggleFolder">
+                                                    <TextBlock Text="{x:Bind Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                                </Border>
                                             </Grid>
-                                            <Border Grid.Column="1" Background="{ThemeResource SubtleFillColorSecondaryBrush}" Padding="7,2" CornerRadius="5" VerticalAlignment="Center" HorizontalAlignment="Center">
-                                                <TextBlock Text="{x:Bind Source}" FontSize="12" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" FontWeight="SemiBold"/>
+                                            <Border Grid.Column="2" Background="{x:Bind SourceColor}" Padding="5,2" CornerRadius="5" VerticalAlignment="Center" HorizontalAlignment="Center">
+                                                <TextBlock Text="{x:Bind Source}" FontSize="12" Foreground="{x:Bind BadgeText}" FontWeight="SemiBold"/>
                                             </Border>
-                                            <TextBlock Grid.Column="2" Text="{x:Bind Size}" HorizontalAlignment="Right" VerticalAlignment="Center" Style="{StaticResource Secondary}" FontSize="12"/>
+                                            <TextBlock Grid.Column="3" Text="{x:Bind Size}" HorizontalAlignment="Right" VerticalAlignment="Center" Style="{StaticResource Secondary}" FontSize="12"/>
+                                            <Button Grid.Column="4" Opacity=".7" Tag="{x:Bind Item}" Style="{StaticResource SubtleButtonStyle}" Click="EditClicked" ToolTipService.ToolTip="{x:Bind EditTip}" AutomationProperties.Name="{x:Bind EditTip}" AutomationProperties.AutomationId="{x:Bind EditId}"><FontIcon Glyph="&#xE70F;" FontSize="13"/></Button>
                                         </Grid>
                                     </DataTemplate>
                                 </ListView.ItemTemplate>
                             </ListView>
-                            <TextBlock Grid.Row="3" x:Name="PreviewDragStatus" Margin="16,4,16,12" FontSize="12"
+                            <Button Grid.Row="2" x:Name="EmptyPreview" Visibility="Collapsed" HorizontalAlignment="Center" Click="EmptyClicked"/>
+                            <StackPanel Grid.Row="3">
+                            <StackPanel x:Name="SelectionCommands" Orientation="Horizontal" Spacing="5" Margin="10,2" Visibility="Collapsed">
+                            </StackPanel>
+                            <StackPanel x:Name="Details" Margin="12,0"/>
+                            <TextBlock x:Name="PreviewDragStatus" Margin="16,4,16,12" FontSize="12"
                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"
                                        AutomationProperties.LiveSetting="Polite"
                                        Text="Drag a file or folder to File Explorer to extract it there."/>
+                            </StackPanel>
                         </Grid>
                     </Grid>
-                    <StackPanel Grid.Row="2" x:Name="Output" Visibility="Collapsed" Spacing="12">
-                        <InfoBar x:Name="Warnings" Severity="Warning" IsClosable="False"/>
-                        <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="14">
-                            <FontIcon Glyph="&#xE838;" FontSize="22" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
-                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
-                                <TextBlock Text="Extract to a new folder" FontWeight="SemiBold"/>
+                    </ContentControl>
+                    <ContentControl Grid.Row="2" x:Name="Output" Visibility="Collapsed" HorizontalContentAlignment="Stretch">
+                    <StackPanel Spacing="8">
+                        <InfoBar x:Name="Warnings" Severity="Warning"><InfoBar.ActionButton><Button Content="Review" Click="ReviewWarnings"/></InfoBar.ActionButton></InfoBar>
+                        <Grid x:Name="OutputGrid" ColumnDefinitions="Auto,*,Auto,Auto,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="10" RowSpacing="3">
+                            <Button Click="DestinationHelp" Style="{StaticResource SubtleButtonStyle}" AutomationProperties.Name="Help with destination and existing files" ToolTipService.ToolTip="Help with destination and existing files">
+                                <FontIcon Glyph="&#xE946;" FontSize="18"/>
+                            </Button>
+                            <StackPanel x:Name="FolderDrop" Grid.Column="1" VerticalAlignment="Center" Spacing="2" AllowDrop="True" DragOver="DestinationOver" Drop="DestinationDropped" ToolTipService.ToolTip="Drop a destination folder here">
+                                <TextBlock Text="Destination" FontWeight="SemiBold"/><TextBlock x:Name="SpaceLabel" FontWeight="SemiBold" Style="{StaticResource Secondary}"/>
                                 <TextBlock x:Name="Destination" Style="{StaticResource Secondary}" FontSize="13" IsTextSelectionEnabled="True"/>
                             </StackPanel>
-                            <Button Grid.Column="2" Content="Browse…" Padding="18,9" Click="Browse"/>
-                            <Button Grid.Column="3" Padding="22,9" Style="{StaticResource AccentButtonStyle}" Click="Extract">
+                            <ComboBox Grid.Column="2" x:Name="MergeChoice" AutomationProperties.Name="Destination conflicts" SelectionChanged="MergeChanged" VerticalAlignment="Center" Header="Existing files" SelectedIndex="0">
+                                <ComboBoxItem Content="Create a new folder"/>
+                                <ComboBoxItem Content="Keep both files"/>
+                                <ComboBoxItem Content="Skip existing files"/>
+                                <ComboBoxItem Content="Overwrite existing files"/>
+                                <ComboBoxItem Content="Replace if newer"/>
+                                <ComboBoxItem Content="Replace if different"/>
+                            </ComboBox>
+                            <StackPanel x:Name="OutputActions" Grid.Column="3" Orientation="Horizontal" Spacing="5">
+                                <Button Click="PreviewOutput" ToolTipService.ToolTip="Review extraction summary" AutomationProperties.Name="Extraction summary"><FontIcon FontSize="16" Glyph="&#xE9D5;"/></Button>
+                                <Button Content="Browse…" Click="Browse"/>
+                                <Button Click="JobOptions" ToolTipService.ToolTip="Folder name and job options" AutomationProperties.Name="Folder name and job options"><FontIcon FontSize="16" Glyph="&#xE713;"/></Button>
+                            </StackPanel>
+                            <Button x:Name="ExtractButton" Grid.Column="4" Padding="18,9" Style="{StaticResource AccentButtonStyle}" Click="Extract">
                                 <StackPanel Orientation="Horizontal" Spacing="9">
-                                    <FontIcon Glyph="&#xE896;" FontSize="16"/><TextBlock Text="Extract all"/>
+                                    <FontIcon Glyph="&#xE896;" FontSize="16"/><TextBlock x:Name="ExtractLabel" Text="Extract all"/>
                                 </StackPanel>
                             </Button>
                         </Grid>
                     </StackPanel>
+                    </ContentControl>
                 </Grid>
-                <ScrollViewer x:Name="SettingsPage" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
-                    <StackPanel Padding="28,24,28,32" MaxWidth="1020" Spacing="8">
-                        <TextBlock Text="Settings" FontSize="28" FontWeight="SemiBold"/>
-                        <InfoBar x:Name="PreferenceError" Severity="Warning"/>
+                <ScrollViewer x:Name="QueuePage" Visibility="Collapsed">
+                    <StackPanel Padding="24" Spacing="10">
+                        <TextBlock Text="Queue" Style="{StaticResource TitleTextBlockStyle}"/>
+                        <TextBlock x:Name="QueueSummary" TextWrapping="Wrap"/>
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Button x:Name="QueueStart" Content="Start queue" Style="{StaticResource AccentButtonStyle}" Click="BatchClicked"/>
+                            <Button x:Name="ScheduleButton" Content="Schedule…" Click="ScheduleClicked"/>
+                            <ComboBox x:Name="AfterQueue" SelectedIndex="0" AutomationProperties.Name="After successful queue">
+                                <ComboBoxItem Content="After queue · do nothing"/>
+                                <ComboBoxItem Content="Sleep"/>
+                                <ComboBoxItem Content="Hibernate"/>
+                                <ComboBoxItem Content="Shut down"/>
+                            </ComboBox>
+                        </StackPanel>
+                        <ScrollViewer x:Name="QueueTools" HorizontalScrollBarVisibility="Auto" HorizontalScrollMode="Auto" VerticalScrollBarVisibility="Disabled"><StackPanel Orientation="Horizontal" Spacing="6">
+                            <Button Content="Export jobs…" Click="ExportJobs"/>
+                            <Button Content="Import jobs…" Click="ImportJobs"/>
+                            <Button Content="Watch folders…" Click="WatchClicked"/>
+                        </StackPanel></ScrollViewer>
+                        <StackPanel x:Name="QueueList" Spacing="8"/>
+                    </StackPanel>
+                </ScrollViewer>
+                <ScrollViewer x:Name="CompletionPage" Visibility="Collapsed">
+                    <StackPanel Padding="30" Spacing="14" MaxWidth="840">
+                        <TextBlock Text="Extraction complete" x:Name="CompletedHeading" Style="{StaticResource TitleTextBlockStyle}"/>
+                        <TextBlock x:Name="CompletionSummary" TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Button Content="Open folder" Click="OpenResult" Style="{StaticResource AccentButtonStyle}"/>
+                            <Button Content="Share…" Click="ShareClicked"/>
+                            <Button Content="View report" Click="ReportClicked"/>
+                            <Button Content="New extraction" Click="NewJob"/>
+                            <Button Content="Back" Click="BackFromResult" AutomationProperties.AutomationId="BackFromResult"/>
+                        </StackPanel>
+                    </StackPanel>
+                </ScrollViewer>
+                <ScrollViewer x:Name="ActivityPage" Visibility="Collapsed">
+                    <StackPanel Padding="28,24" Spacing="10">
+                        <Grid ColumnDefinitions="*,Auto">
+                            <TextBlock x:Name="ActivityHeading" Text="History" Style="{StaticResource TitleTextBlockStyle}"/>
+                            <Button x:Name="ClearHistoryButton" Grid.Column="1" Content="Clear history" Click="ClearHistory"/>
+                        </Grid>
+                        <TextBlock x:Name="SavedHeading" Text="Paused and interrupted jobs" Style="{StaticResource SettingGroup}"/>
+                        <StackPanel x:Name="PendingList" Spacing="6"/>
+                        <TextBlock x:Name="RecentHeading" Text="Recent ZIP collections" Style="{StaticResource SettingGroup}"/>
+                        <StackPanel x:Name="RecentList" Spacing="6"/>
+                        <TextBlock x:Name="HistoryHeading" Text="Extraction history" Style="{StaticResource SettingGroup}"/>
+                        <StackPanel x:Name="HistoryList" Spacing="6"/>
+                    </StackPanel>
+                </ScrollViewer>
+                <ScrollViewer x:Name="SettingsPage" Visibility="Collapsed" MaxWidth="1080"
+                              VerticalScrollBarVisibility="Auto" HorizontalContentAlignment="Stretch"
+                              HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled">
+                    <StackPanel x:Name="SettingsStack" Padding="28,20,28,32">
+                        <TextBlock Text="Settings" Style="{StaticResource TitleTextBlockStyle}"/>
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="0,14,0,0">
+                            <TextBox x:Name="SettingsSearch" PlaceholderText="Search settings" TextChanged="SearchSettings"/>
+                            <Button Grid.Column="1" Content="Reset settings…" Click="ResetSettings"/>
+                        </Grid>
+                        <InfoBar x:Name="PreferenceError" Severity="Warning" Margin="0,8,0,0"/>
                         <TextBlock Text="Import and preview" Style="{StaticResource SettingGroup}"/>
                         <Grid Style="{StaticResource Card}" RowDefinitions="Auto,Auto,Auto">
-                            <Grid Style="{StaticResource SettingRow}" ColumnDefinitions="40,*,Auto">
-                                <FontIcon Glyph="&#xE8D5;" FontSize="20"/>
-                                <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                            <Grid Style="{StaticResource SettingRow}" ColumnDefinitions="38,*,Auto">
+                                <FontIcon Glyph="&#xE8D5;" FontSize="22" VerticalAlignment="Center"/>
+                                <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
                                     <TextBlock Text="Include subfolders" FontWeight="SemiBold"/>
                                     <TextBlock Text="Look for ZIPs in nested folders when you add a folder." Style="{StaticResource SettingDescription}"/>
                                 </StackPanel>
-                                <ToggleSwitch Grid.Column="2" x:Name="IncludeSubfolders" AutomationProperties.Name="Include subfolders"/>
+                                <ToggleSwitch Grid.Column="2" MinWidth="0" VerticalAlignment="Center" x:Name="IncludeSubfolders" AutomationProperties.Name="Include subfolders"/>
                             </Grid>
                             <Border Grid.Row="1" Style="{StaticResource SettingDivider}"/>
-                            <Grid Grid.Row="2" Style="{StaticResource SettingRow}" ColumnDefinitions="40,*,Auto">
-                                <FontIcon Glyph="&#xE8FD;" FontSize="20"/>
-                                <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                            <Grid Grid.Row="2" Style="{StaticResource SettingRow}" ColumnDefinitions="38,*,Auto">
+                                <FontIcon Glyph="&#xE8FD;" FontSize="22" VerticalAlignment="Center"/>
+                                <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
                                     <TextBlock Text="Preview folders" FontWeight="SemiBold"/>
                                     <TextBlock Text="Automatic opens the first three top-level folders." Style="{StaticResource SettingDescription}"/>
                                 </StackPanel>
-                                <ComboBox Grid.Column="2" x:Name="PreviewChoice" Width="174" AutomationProperties.Name="Preview folders">
+                                <ComboBox Grid.Column="2" x:Name="PreviewChoice" Width="174" VerticalAlignment="Center" AutomationProperties.Name="Preview folders">
                                     <ComboBoxItem Content="Automatic"/>
                                     <ComboBoxItem Content="Collapse all"/>
                                     <ComboBoxItem Content="Expand all"/>
@@ -225,11 +400,11 @@
                         </Grid>
                         <TextBlock Text="Extraction" Style="{StaticResource SettingGroup}"/>
                         <Grid Style="{StaticResource Card}" RowDefinitions="Auto,Auto,Auto,Auto,Auto">
-                            <Grid Style="{StaticResource SettingRow}" ColumnDefinitions="40,*,Auto">
-                                <FontIcon Glyph="&#xE8B7;" FontSize="20"/>
-                                <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                            <Grid Style="{StaticResource SettingRow}" ColumnDefinitions="38,*,Auto">
+                                <FontIcon Glyph="&#xE8B7;" FontSize="22" VerticalAlignment="Center"/>
+                                <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
                                     <TextBlock Text="Default output location" FontWeight="SemiBold"/>
-                                    <TextBlock x:Name="FolderLabel" Style="{StaticResource Secondary}" FontSize="13" IsTextSelectionEnabled="True"/>
+                                    <TextBlock x:Name="FolderLabel" Style="{StaticResource Secondary}" IsTextSelectionEnabled="True"/>
                                 </StackPanel>
                                 <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8">
                                     <Button x:Name="ResetFolder" Content="Reset" Style="{StaticResource SubtleButtonStyle}"
@@ -238,90 +413,163 @@
                                 </StackPanel>
                             </Grid>
                             <Border Grid.Row="1" Style="{StaticResource SettingDivider}"/>
-                            <Grid Grid.Row="2" Style="{StaticResource SettingRow}" ColumnDefinitions="40,*,Auto">
-                                <FontIcon Glyph="&#xE823;" FontSize="20"/>
-                                <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                            <Grid Grid.Row="2" Style="{StaticResource SettingRow}" ColumnDefinitions="38,*,Auto">
+                                <FontIcon Glyph="&#xE823;" FontSize="22" VerticalAlignment="Center"/>
+                                <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
                                     <TextBlock Text="Keep original modification dates" FontWeight="SemiBold"/>
                                     <TextBlock Text="Use the date and time stored in the ZIP for each file." Style="{StaticResource SettingDescription}"/>
                                 </StackPanel>
-                                <ToggleSwitch Grid.Column="2" x:Name="PreserveDates" AutomationProperties.Name="Keep original modification dates"/>
+                                <ToggleSwitch Grid.Column="2" MinWidth="0" VerticalAlignment="Center" x:Name="PreserveDates" AutomationProperties.Name="Keep original modification dates"/>
                             </Grid>
                             <Border Grid.Row="3" Style="{StaticResource SettingDivider}"/>
-                            <Grid Grid.Row="4" Style="{StaticResource SettingRow}" ColumnDefinitions="40,*,Auto">
-                                <FontIcon Glyph="&#xE838;" FontSize="20"/>
-                                <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                            <Grid Grid.Row="4" Style="{StaticResource SettingRow}" ColumnDefinitions="38,*,Auto">
+                                <FontIcon Glyph="&#xE838;" FontSize="22" VerticalAlignment="Center"/>
+                                <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
                                     <TextBlock Text="Open folder after extraction" FontWeight="SemiBold"/>
                                     <TextBlock Text="Open the completed download in File Explorer automatically." Style="{StaticResource SettingDescription}"/>
                                 </StackPanel>
-                                <ToggleSwitch Grid.Column="2" x:Name="OpenWhenDone" AutomationProperties.Name="Open folder after extraction"/>
+                                <ToggleSwitch Grid.Column="2" MinWidth="0" VerticalAlignment="Center" x:Name="OpenWhenDone" AutomationProperties.Name="Open folder after extraction"/>
                             </Grid>
                         </Grid>
+                        <Expander x:Name="Advanced" Header="Advanced settings" Margin="0,16,0,0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                        <StackPanel>
+                        <StackPanel x:Name="ExtraSettings" Spacing="6"/>
+                        <TextBlock Text="Downloads and automation" Style="{StaticResource SettingGroup}"/>
+                        <Grid Style="{StaticResource Card}" Padding="20,14">
+                            <StackPanel Spacing="12">
+                                <ToggleSwitch x:Name="GroupSwitch" Header="Group Drive ZIPs by download timestamp on import"/>
+                                <ToggleSwitch x:Name="WatchSwitch" Header="Offer to import new Drive ZIPs in Downloads while the app is running"/>
+                                <ToggleSwitch x:Name="ExplorerSwitch" Header="Add “Merge with Google Drive Extractor” to the Explorer ZIP menu"/>
+                                <ToggleSwitch x:Name="NotifySwitch" Header="Show Windows notifications on completion or errors"/>
+                                <ToggleSwitch x:Name="RecycleSwitch" Header="Offer to recycle source ZIPs after a complete, verified extraction"/>
+                            </StackPanel>
+                        </Grid>
+                        <TextBlock Text="Files and performance" Style="{StaticResource SettingGroup}"/>
+                        <Grid Style="{StaticResource Card}" Padding="20,14">
+                            <StackPanel Spacing="12">
+                                <TextBox x:Name="Patterns" Header="Exclude names on import (separate patterns with a semicolon)" PlaceholderText="desktop.ini; .DS_Store; *.tmp"/>
+                                <ComboBox x:Name="WorkerChoice" Header="ZIPs processed in parallel">
+                                    <ComboBoxItem Content="1 · lowest memory use"/>
+                                    <ComboBoxItem Content="2 ZIPs"/>
+                                    <ComboBoxItem Content="4 ZIPs"/>
+                                    <ComboBoxItem Content="8 ZIPs"/>
+                                </ComboBox>
+                            </StackPanel>
+                        </Grid>
+                        </StackPanel></Expander>
+                        <TextBlock Text="Tools and maintenance" Style="{StaticResource SettingGroup}"/>
+                        <Grid ColumnDefinitions="*,*" ColumnSpacing="8" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="6">
+                            <Button HorizontalAlignment="Stretch" Content="Profile and layout…" Click="ProfileClicked"/>
+                            <Button HorizontalAlignment="Stretch" Grid.Column="1" Content="Watch folders…" Click="WatchClicked"/>
+                            <Button HorizontalAlignment="Stretch" Grid.Row="1" Content="Back up or restore…" Click="BackupClicked"/>
+                            <Button HorizontalAlignment="Stretch" Grid.Row="1" Grid.Column="1" Content="Diagnostics and storage…" Click="DiagnosticsClicked"/>
+                            <Button HorizontalAlignment="Stretch" Grid.Row="2" Content="Windows integration…" Click="WindowsClicked"/>
+                            <Button HorizontalAlignment="Stretch" Grid.Row="2" Grid.Column="1" Content="Keyboard shortcuts…" Click="ShortcutsClicked"/>
+                            <Button HorizontalAlignment="Stretch" Grid.Row="3" Content="Commands…" Click="CommandsClicked"/>
+                        </Grid>
+                        <TextBlock Text="Updates" Style="{StaticResource SettingGroup}"/>
+                        <Grid x:Name="UpdatesCard" Style="{StaticResource Card}" RowDefinitions="Auto,1,Auto,1,Auto,1,Auto">
+                            <StackPanel Padding="20,18" Spacing="12">
+                                <Grid x:Name="UpdateHeader" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="16"
+                                      SizeChanged="UpdateHeaderSizeChanged">
+                                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14" VerticalAlignment="Center">
+                                        <Image Width="38" Height="38" Source="Logo.png"/>
+                                        <StackPanel Grid.Column="1" Spacing="3">
+                                            <TextBlock Text="Google Drive Extractor" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                            <TextBlock x:Name="VersionLabel" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                        </StackPanel>
+                                    </Grid>
+                                    <StackPanel x:Name="UpdateActions" Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                        <Button AutomationProperties.AutomationId="ViewNotes" Content="View release notes" Click="ReleaseNotesClick"/>
+                                        <Button x:Name="CheckUpdatesButton" Content="Check for updates"
+                                                Style="{StaticResource AccentButtonStyle}" Click="CheckUpdatesClick"/>
+                                    </StackPanel>
+                                </Grid>
+                                <TextBlock x:Name="UpdateStatus" Visibility="Collapsed" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                            </StackPanel>
+                            <Border Grid.Row="1" Style="{StaticResource SettingDivider}"/>
+                            <Grid Grid.Row="2" Style="{StaticResource SettingRow}" ColumnDefinitions="38,*,Auto">
+                                <FontIcon Glyph="&#xE72C;" FontSize="22" VerticalAlignment="Center"/>
+                                <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
+                                    <TextBlock Text="Automatic updates" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                    <TextBlock Text="Check for and download updates at startup. Restart when ready to install." Style="{StaticResource SettingDescription}"/>
+                                </StackPanel>
+                                <ToggleSwitch x:Name="AutoUpdates" Grid.Column="2" MinWidth="0" VerticalAlignment="Center"
+                                              AutomationProperties.Name="Automatic updates" Toggled="AutoUpdatesChanged"/>
+                            </Grid>
+                            <Border Grid.Row="3" Style="{StaticResource SettingDivider}"/>
+                            <Grid Grid.Row="4" Style="{StaticResource SettingRow}" ColumnDefinitions="38,*,Auto">
+                                <FontIcon Glyph="&#xE8FF;" FontSize="22" VerticalAlignment="Center"/>
+                                <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
+                                    <TextBlock Text="Include prereleases" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                    <TextBlock Text="Get early versions from GitHub. They can be less stable." Style="{StaticResource SettingDescription}"/>
+                                </StackPanel>
+                                <ToggleSwitch x:Name="Prereleases" Grid.Column="2" MinWidth="0" VerticalAlignment="Center"
+                                              AutomationProperties.Name="Include prereleases" Toggled="PrereleasesChanged"/>
+                            </Grid>
+                            <Border Grid.Row="5" Style="{StaticResource SettingDivider}"/>
+                            <Grid Grid.Row="6" Style="{StaticResource SettingRow}" ColumnDefinitions="38,*,Auto">
+                                <FontIcon Glyph="&#xE81C;" FontSize="22" VerticalAlignment="Center"/>
+                                <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
+                                    <TextBlock Text="Earlier versions" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                    <TextBlock Text="Go back to a version published on GitHub." Style="{StaticResource SettingDescription}"/>
+                                </StackPanel>
+                                <Button x:Name="ChooseVersion" Grid.Column="2" VerticalAlignment="Center" Content="Choose version…" Click="ChooseVersionClick"/>
+                            </Grid>
+                        </Grid>
+                        <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,8,0,0">
+                            <HyperlinkButton Content="Getting started" Click="Tour"/>
+                            <HyperlinkButton Content="GitHub" Click="GitHubClick"/>
+                        </StackPanel>
                         <TextBlock Text="Appearance" Style="{StaticResource SettingGroup}"/>
-                        <Grid Style="{StaticResource Card}">
-                            <Grid Style="{StaticResource SettingRow}" ColumnDefinitions="40,*,Auto">
-                                <FontIcon Glyph="&#xE790;" FontSize="20"/>
-                                <TextBlock Grid.Column="1" Text="App theme" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                                <ComboBox Grid.Column="2" x:Name="ThemeChoice" Width="174" AutomationProperties.Name="App theme">
-                                    <ComboBoxItem Content="System default"/>
+                        <Grid Style="{StaticResource Card}" Padding="16,12" ColumnDefinitions="*,*" ColumnSpacing="24">
+                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                                <FontIcon Glyph="&#xE790;" FontSize="18" VerticalAlignment="Bottom" Margin="0,0,0,7"/>
+                                <ComboBox x:Name="ThemePicker" Grid.Column="1" Header="App theme" HorizontalAlignment="Stretch">
+                                    <ComboBoxItem Content="System"/>
                                     <ComboBoxItem Content="Light"/>
                                     <ComboBoxItem Content="Dark"/>
                                 </ComboBox>
                             </Grid>
-                        </Grid>
-                        <TextBlock Text="Updates" Style="{StaticResource SettingGroup}"/>
-                        <Grid Style="{StaticResource Card}" RowDefinitions="Auto,Auto,Auto">
-                            <Grid Padding="20,18" RowDefinitions="Auto,Auto" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="16">
-                                <Image Width="40" Height="40" Source="Logo.png"/>
-                                <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
-                                    <TextBlock Text="Google Drive Extractor" FontWeight="SemiBold" FontSize="16"/>
-                                    <TextBlock x:Name="VersionText" Style="{StaticResource Secondary}"/>
-                                </StackPanel>
-                                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8">
-                                    <Button Content="View release notes" Padding="14,8" Click="ShowReleaseNotes"/>
-                                    <Button x:Name="UpdateButton" Style="{StaticResource AccentButtonStyle}"
-                                            Padding="16,8" Content="Check for updates" Click="UpdateClicked"/>
-                                </StackPanel>
-                                <StackPanel Grid.Row="1" Grid.ColumnSpan="3" Margin="0,16,0,0" Spacing="10">
-                                    <ProgressBar x:Name="UpdateProgress" Visibility="Collapsed"/>
-                                    <TextBlock x:Name="UpdateStatus" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"
-                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
-                                </StackPanel>
-                            </Grid>
-                            <Border Grid.Row="1" Style="{StaticResource SettingDivider}"/>
-                            <Grid Grid.Row="2" Style="{StaticResource SettingRow}" ColumnDefinitions="40,*,Auto">
-                                <FontIcon Glyph="&#xE895;" FontSize="20"/>
-                                <StackPanel Grid.Column="1" Spacing="3">
-                                    <TextBlock Text="Automatic updates" FontWeight="SemiBold"/>
-                                    <TextBlock Text="Check and download at startup. Install the update the next time you open the app." Style="{StaticResource SettingDescription}"/>
-                                </StackPanel>
-                                <ToggleSwitch Grid.Column="2" x:Name="AutoUpdates" AutomationProperties.Name="Automatic updates"/>
-                            </Grid>
-                        </Grid>
-                        <InfoBar x:Name="SettingsError" IsClosable="True" Severity="Error"/>
-                        <TextBlock Text="Project" Style="{StaticResource SettingGroup}"/>
-                        <Grid Style="{StaticResource Card}" RowDefinitions="Auto,Auto,Auto">
-                            <Grid ColumnDefinitions="40,*,Auto" ColumnSpacing="16" Padding="20,12">
-                                <FontIcon Glyph="&#xE943;" FontSize="20"/>
-                                <TextBlock Grid.Column="1" VerticalAlignment="Center" Text="Source code and issues"/>
-                                <HyperlinkButton Grid.Column="2" x:Name="RepositoryLink" Content="View on GitHub ↗"/>
-                            </Grid>
-                            <Border Grid.Row="1" Style="{StaticResource SettingDivider}"/>
-                            <Grid Grid.Row="2" ColumnDefinitions="40,*,Auto" ColumnSpacing="16" Padding="20,12">
-                                <FontIcon Glyph="&#xE8A5;" FontSize="20"/>
-                                <TextBlock Grid.Column="1" VerticalAlignment="Center" Text="Installer and portable ZIP"/>
-                                <HyperlinkButton Grid.Column="2" x:Name="ReleasesLink" Content="GitHub downloads ↗"/>
+                            <Grid Grid.Column="1" ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                                <FontIcon Glyph="&#xE774;" FontSize="18" VerticalAlignment="Bottom" Margin="0,0,0,7"/>
+                                <ComboBox x:Name="InterfacePicker" Grid.Column="1" Header="App language" HorizontalAlignment="Stretch"/>
                             </Grid>
                         </Grid>
                     </StackPanel>
                 </ScrollViewer>
             </Grid>
         </NavigationView>
+        <InfoBar Grid.Row="1" x:Name="ResultNotice" VerticalAlignment="Top" Margin="60,6,20,0">
+            <InfoBar.ActionButton><Button Content="View results" Click="ViewResults"/></InfoBar.ActionButton>
+        </InfoBar>
+        <InfoBar Grid.Row="1" x:Name="RecoveryNotice" Severity="Informational" VerticalAlignment="Bottom" Margin="60,0,20,8"/>
+        <InfoBar Grid.Row="1" x:Name="UndoRemoval" VerticalAlignment="Bottom" Margin="60,0,20,8">
+            <InfoBar.ActionButton><Button Content="Undo" Click="UndoRemoved"/></InfoBar.ActionButton>
+        </InfoBar>
+        <Grid Grid.Row="2" x:Name="TransferPanel" Visibility="Collapsed" ColumnDefinitions="*,Auto" ColumnSpacing="12" Padding="18,8" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
+            <StackPanel Spacing="4">
+                <TextBlock x:Name="TransferTitle" Style="{StaticResource Secondary}" FontWeight="SemiBold" AutomationProperties.LiveSetting="Polite"/>
+                <ProgressBar x:Name="TransferBar" Maximum="1"/>
+                <TextBlock x:Name="TransferStats" FontSize="12" Style="{StaticResource Secondary}"/>
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Grid.Column="1" Spacing="6" x:Name="PauseActions">
+                <Button Content="Pause" Click="PauseClicked" x:Name="PauseButton"/>
+                <Button Content="Save for later" Click="SuspendClicked"/>
+                <Button Content="Cancel" Click="CancelTransfer"/>
+            </StackPanel>
+        </Grid>
+        <InfoBar Grid.Row="1" x:Name="Notice" VerticalAlignment="Top" Margin="60,6,20,0">
+            <InfoBar.ActionButton><Button x:Name="NoticeButton" Click="NoticeClicked"/></InfoBar.ActionButton>
+        </InfoBar>
         <Grid Grid.Row="1" x:Name="Busy" Visibility="Collapsed" Background="{ThemeResource SmokeFillColorDefaultBrush}">
             <Grid Width="450" VerticalAlignment="Center" Padding="26" CornerRadius="12" Background="{ThemeResource SolidBackgroundFillColorBaseBrush}">
                 <StackPanel Spacing="14">
                     <TextBlock x:Name="Operation" FontWeight="SemiBold" FontSize="20"/>
                     <TextBlock x:Name="Status" Style="{StaticResource Secondary}"/>
                     <ProgressBar x:Name="Bar" Maximum="1"/>
+
                     <Grid ColumnDefinitions="*,Auto">
                         <TextBlock x:Name="Count" Style="{StaticResource Secondary}" VerticalAlignment="Center"/>
                         <Button x:Name="CancelButton" Grid.Column="1" Content="Cancel" Click="Cancel"/>

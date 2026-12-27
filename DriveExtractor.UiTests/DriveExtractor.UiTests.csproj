@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <PlatformTarget>x64</PlatformTarget>
+    <!-- Supplies the Windows UI Automation client assemblies. The test target is WinUI. -->
+    <UseWPF>true</UseWPF>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../DriveExtractor.Core/DriveExtractor.Core.csproj" />
+    <ProjectReference Include="../DriveExtractor/DriveExtractor.csproj" ReferenceOutputAssembly="false" OutputItemType="AppUnderTest" />
+    <None Include="../DriveExtractor/Logo.png" Link="Sample.png" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <Target Name="LocateTestApp" AfterTargets="Build">
+    <WriteLinesToFile File="$(TargetDir)app-path.txt" Lines="@(AppUnderTest->'%(FullPath)')" Overwrite="true"/>
+  </Target>
+</Project>

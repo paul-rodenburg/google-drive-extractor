@@ -19,7 +19,7 @@ internal static class MarkdownView
 
     private static StackPanel Blocks(ContainerBlock blocks)
     {
-        var panel = new StackPanel { Spacing = 9 };
+        var panel = new StackPanel { Spacing = 8 };
         foreach (var block in blocks)
         {
             if (block is ListBlock list)
@@ -27,10 +27,10 @@ internal static class MarkdownView
                 int number = int.TryParse(list.OrderedStart, out var start) ? start : 1;
                 foreach (var item in list.OfType<ListItemBlock>())
                 {
-                    var row = new Grid { ColumnSpacing = 8 };
+                    var row = new Grid { ColumnSpacing = 5 };
                     row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                     row.ColumnDefinitions.Add(new ColumnDefinition { Width = new(1, GridUnitType.Star) });
-                    row.Children.Add(new TextBlock { Text = list.IsOrdered ? $"{number++}." : "•", MinWidth = 12 });
+                    row.Children.Add(new TextBlock { Text = list.IsOrdered ? $"{number++}." : "•" });
                     var content = Blocks(item);
                     Grid.SetColumn(content, 1);
                     row.Children.Add(content);
@@ -52,8 +52,7 @@ internal static class MarkdownView
                 if (leaf is HeadingBlock heading)
                 {
                     text.FontWeight = FontWeights.SemiBold;
-                    text.FontSize = heading.Level switch { 1 => 22, 2 => 19, _ => 16 };
-                    text.Margin = new Thickness(0, 6, 0, 0);
+                    text.FontSize = Math.Max(16, 26 - heading.Level * 2);
                 }
                 if (leaf is CodeBlock code)
                 {

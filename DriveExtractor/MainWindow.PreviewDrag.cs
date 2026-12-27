@@ -7,7 +7,7 @@ namespace DriveExtractor;
 
 public sealed partial class MainWindow
 {
-    private const string PreviewDragHint = "Drag a file or folder to File Explorer to extract it there.";
+    private const string PreviewDragHint = "Drag a file, folder or checked selection to Explorer. Select a ZIP to filter.";
     private const string DragFolderPrefix = "GoogleDriveExtractor-drop-";
     private DirectoryInfo? previewDrag;
 
@@ -32,22 +32,33 @@ public sealed partial class MainWindow
             temporary = Directory.CreateTempSubdirectory(DragFolderPrefix);
             previewDrag = temporary;
             PreviewDragStatus.Text = $"Preparing {item.Name} for drag and drop…";
-            var snapshot = plan;
+            var snapshot = current?.Checks.Count > 0 && item.Leaves().All(current.Checks.Contains)
+                ? plan.SelectItems(current.Checks, true, current.ExplicitFolders)
+                : plan.Map(n => item.Contains(n) ? n.RelativePath[(item.RelativePath.Length - item.Name.Length)..] : null);
             bool preserveDates = preferences.PreserveDates;
             string staging = Path.Combine(temporary.FullName, "files");
+            var progress = new Progress<Transfer>(p =>
+            {
+                if (previewDrag == temporary && p.Path.Length > 0)
+                    PreviewDragStatus.Text = $"Preparing {Format.Size(p.Bytes)} of {Format.Size(snapshot.Root.Bytes)} · {p.Path}";
+            });
             await Task.Run(() =>
             {
                 CleanOldDrops();
-                Extractor.Extract(snapshot, staging, preserveDates: preserveDates, selection: item);
+                Extractor.Extract(snapshot, staging, progress, preserveDates: preserveDates);
                 temporary.LastWriteTimeUtc = DateTime.UtcNow;
             });
 
             stage = "sharing the extracted item with Windows";
-            string path = Path.Combine(staging, item.Name);
-            IStorageItem storageItem = item.IsFolder
-                ? await StorageFolder.GetFolderFromPathAsync(path)
-                : await StorageFile.GetFileFromPathAsync(path);
-            data.SetStorageItems([storageItem], readOnly: true);
+            List<IStorageItem> items = [];
+            foreach (var root in snapshot.Root.Children)
+            {
+                string path = Path.Combine(staging, root.Name);
+                items.Add(root.IsFolder
+                    ? await StorageFolder.GetFolderFromPathAsync(path)
+                    : await StorageFile.GetFileFromPathAsync(path));
+            }
+            data.SetStorageItems(items, readOnly: true);
             PreviewDragStatus.Text = PreviewDragHint;
         }
         catch (Exception ex)
@@ -78,9 +89,7 @@ public sealed partial class MainWindow
     {
         try
         {
-            var options = new EnumerationOptions { AttributesToSkip = System.IO.FileAttributes.ReparsePoint };
-            foreach (var folder in new DirectoryInfo(Path.GetTempPath()).EnumerateDirectories(DragFolderPrefix + "*", options))
-                if (folder.LastWriteTimeUtc < DateTime.UtcNow.AddDays(-1)) TryDeleteDrop(folder);
+            foreach (var folder in OldDrops()) TryDeleteDrop(folder);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

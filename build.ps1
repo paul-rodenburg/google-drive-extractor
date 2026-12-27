@@ -1,7 +1,8 @@
 param(
     [ValidatePattern('^\d+\.\d+(\.\d+)?$')]
     [string]$Version,
-    [switch]$SkipInstaller
+    [switch]$SkipInstaller,
+    [switch]$ExplorerMenu
 )
 $ErrorActionPreference = 'Stop'
 $Root = $PSScriptRoot
@@ -51,11 +52,14 @@ try {
     [IO.File]::WriteAllText($Notes, $Entries[$Version], [Text.UTF8Encoding]::new($false))
     dotnet publish $Project -c Release -r win-x64 --self-contained true -o $Publish '-p:Platform=x64' '-p:PublishSingleFile=false' '-p:PublishTrimmed=false' "-p:Version=$Version"
     if ($LASTEXITCODE -ne 0) { throw 'Publish failed.' }
+    if ($ExplorerMenu -or $env:DRIVE_SIGN_SHA1) {
+        & (Join-Path $Root 'ExplorerMenu\Build.ps1') -Destination $Publish -Version $Version
+    }
     $RequiredFiles = @(
         'DriveExtractor.exe', 'DriveExtractor.dll', 'DriveExtractor.Core.dll', 'DriveExtractor.runtimeconfig.json',
         'coreclr.dll', 'Microsoft.ui.xaml.dll', 'Microsoft.WindowsAppRuntime.dll', 'Velopack.dll',
         'DriveExtractor.pri', 'App.xbf', 'MainWindow.xbf', 'DriveExtractor.ico', 'Logo.png', 'Combine.svg',
-        'versions.md', 'Markdig.dll'
+        'versions.md', 'Markdig.dll', 'Google.Apis.Auth.dll', 'Languages.tsv'
     )
     foreach ($File in $RequiredFiles) {
         if (!(Test-Path -LiteralPath (Join-Path $Publish $File) -PathType Leaf)) {
@@ -71,6 +75,10 @@ try {
         '--channel', 'win', '--outputDir', $Stage, '--releaseNotes', $Notes
     )
     if ($SkipInstaller) { $PackOptions += '--noInst' }
+    if ($env:DRIVE_SIGN_SHA1) {
+        if ($env:DRIVE_SIGN_SHA1 -notmatch '^[0-9A-Fa-f]{40}$') { throw 'Expected a signing certificate thumbprint.' }
+        $PackOptions += @('--signParams', "/sha1 $env:DRIVE_SIGN_SHA1 /fd SHA256 /tr http://timestamp.digicert.com /td SHA256")
+    }
     dotnet tool run vpk -- pack @PackOptions
     if ($LASTEXITCODE -ne 0) { throw 'Velopack packaging failed.' }
 
