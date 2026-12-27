@@ -38,7 +38,11 @@ Use **Pause** for a short break, or **Save for later** to stop the queue and sav
 
 History keeps 12 recent ZIP collections and 25 extraction reports under `%LOCALAPPDATA%\GoogleDriveExtractor\Activity`. Reopening a collection reimports its ZIP paths. **Export CSV** saves the source ZIP, original member, destination, output path and result. **Clear history** leaves saved jobs and output files intact.
 
-## Settings
+## macOS
+
+The native macOS app supports Apple silicon and Intel Macs on macOS 14 or later. See the [macOS build and release guide](macos/README.md) for running a local build and publishing signed Sparkle updates through GitHub Releases.
+
+## Windows settings
 
 Changes save automatically for your Windows account. The installed and portable editions share preferences in `%LOCALAPPDATA%\GoogleDriveExtractor\settings.json`. **Windows integration…** can store a portable edition’s profile beside the app instead.
 
@@ -64,7 +68,7 @@ Use `DriveExtractor.exe` in the build output or the installation's `current` dir
 
 Each invocation processes one collection of ZIPs or folders, independently of GUI settings. Choose a new output directory with an existing parent, or use `--merge keep`, `--merge skip`, `--merge newer`, `--merge different` or `--merge replace` for an existing directory. **Replacement rules can overwrite existing files without prompting.** Use `--read-back` for additional verification and `--nested` to expand embedded ZIPs in a new directory. Other switches include `--repair` for Windows names, `--flatten`, `--deduplicate` to keep the first identical file, and `--no-dates`. Reports require an unused filename.
 
-## Updates
+## Windows updates
 
 Open **Settings** from the sidebar to check for updates, turn automatic updates on or off, or visit [GitHub Releases](https://github.com/paul-rodenburg/google-drive-extractor/releases). The extractor processes ZIPs locally. Update checks contact GitHub and never send the contents of your archives.
 
@@ -78,7 +82,7 @@ If an update fails to start twice, the next launch offers the previous stable ve
 
 To use the portable edition, extract the complete ZIP to a fresh writable folder and launch `Google Drive Extractor.exe`. Keep the `current` directory, `.portable` marker, and `Update.exe` together.
 
-## Release notes
+## Windows release notes
 
 **Settings → Updates → View release notes** opens the notes of the installed version from the bundled [versions.md](versions.md), also offline. **Earlier versions → Choose version…** shows the notes of older versions, and an available update shows its own notes before downloading.
 
