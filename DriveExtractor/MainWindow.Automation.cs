@@ -107,35 +107,39 @@ public sealed partial class MainWindow
         }
     }
 
-    private async void WatchClicked(object sender, RoutedEventArgs e)
+    private void WatchClicked(object sender, RoutedEventArgs e) => OpenTool(watchTool);
+
+    private Task DrawWatch(StackPanel page)
     {
-        try
+        page.Children.Add(Note("Watch new ZIPs while running. Only use trusted folders. Existing files are ignored. Each rule monitors the top level of one folder."));
+        page.Children.Add(Card(rules.Count == 0 ? [Option("\uE8B7", "No folders are being watched.")] : rules.Select(rule =>
+            Option("\uE8B7", rule.Path, $"{rule.Pattern} · {(rule.Output == null ? L("Preview only") : "→ " + rule.Output)}", Command("Remove", async () =>
+            {
+                rules.Remove(rule);
+                Records.Save(Local("watch"),rules);
+                await DrawTool();
+            }), raw: true)).ToArray()));
+
+        var filter = new TextBox { Text = "*.zip", Width = 220 };
+        var auto = Switch(false);
+        var add = Command("Add folder…", async () =>
         {
-            var list = new ListView { Height = 145, ItemsSource = rules.Select(r => $"{r.Path} · {r.Pattern}\n→ {r.Output ?? L("Preview only")}").ToArray() };
-            var filter = new TextBox { Header = "Filename pattern", Text = "*.zip" };
-            var auto = new CheckBox { Content = "Automatically extract to a new folder" };
-            var text = new TextBlock { Text = "Watch new ZIPs while running. Only use trusted folders. Existing files are ignored. Each rule monitors the top level of one folder.", TextWrapping = TextWrapping.Wrap };
-            var choice = await Ask("Watch folders",new StackPanel { Spacing = 6, Children = { text,list,filter,auto } },"Add folder…","Remove selected");
-            if (choice == ContentDialogResult.None) return;
-            if (choice == ContentDialogResult.Secondary)
-            {
-                if (list.SelectedIndex < 0) return;
-                rules.RemoveAt(list.SelectedIndex);
-            }
-            else
-            {
-                if (await PickFolder("Watch here") is not string path || string.IsNullOrWhiteSpace(filter.Text)) return;
-                string? output = null;
-                if (auto.IsChecked == true && (output = await PickFolder("Extract new ZIPs here")) == null) return;
-                var rule = new Rule(path, filter.Text.Trim(), output);
-                foreach (var f in Directory.GetFiles(path,"*.zip")) consumed.Add(Stamp(new FileInfo(f)));
-                rules.Add(rule);
-                Records.Save(Local("consumed"), consumed.ToArray());
-            }
+            if (string.IsNullOrWhiteSpace(filter.Text) || await PickFolder("Watch here") is not string path) return;
+            string? output = null;
+            if (auto.IsOn && (output = await PickFolder("Extract new ZIPs here")) == null) return;
+            foreach (var f in Directory.GetFiles(path,"*.zip")) consumed.Add(Stamp(new FileInfo(f)));
+            rules.Add(new Rule(path, filter.Text.Trim(), output));
+            Records.Save(Local("consumed"), consumed.ToArray());
             Records.Save(Local("watch"),rules);
-            WatchClicked(sender,e);
-        }
-        catch (Exception ex) { await Dialog("Watch folders",ex.Message); }
+            await DrawTool();
+        });
+        add.Style = (Style)Application.Current.Resources["AccentButtonStyle"];
+        page.Children.Add(Group("Add folder"));
+        page.Children.Add(Card(
+            Option("\uE71C", "Filename pattern", null, filter),
+            Option("\uE8DA", "Automatically extract to a new folder", null, auto),
+            Option("\uE710", "Watch here", null, add)));
+        return Task.CompletedTask;
     }
 
     private static string Stamp(FileInfo file) => $"{file.FullName}|{file.Length}|{file.LastWriteTimeUtc.Ticks}";

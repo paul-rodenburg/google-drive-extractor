@@ -25,6 +25,7 @@ public sealed partial class MainWindow
         ShowSettings();
         ApplyTheme();
         DrawShortcuts();
+        InitializeTools();
         IncludeSubfolders.Toggled += SaveSwitches;
         OpenWhenDone.Toggled += SaveSwitches;
         PreserveDates.Toggled += SaveSwitches;
@@ -38,6 +39,42 @@ public sealed partial class MainWindow
         ExplorerSwitch.Toggled += ExplorerToggled;
         ConfigureWindows();
     }
+
+    // Settings opens its other pages in the same place.
+    private void OpenSettingsPage(ScrollViewer? page)
+    {
+        if (page != null) CompletionPage.Visibility = Visibility.Collapsed;
+        if (page != ToolPage) { openTool = null; ToolContent.Child = null; }
+        foreach (var item in new[] { SettingsPage, AdvancedPage, ShortcutsPage, ToolPage })
+            item.Visibility = item == page ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void OpenSettings()
+    {
+        Sidebar.SelectedItem = SettingsTab;
+        OpenSettingsPage(SettingsPage);
+    }
+
+    private void AdvancedRowClicked(object sender, RoutedEventArgs e)
+    {
+        Sidebar.SelectedItem = SettingsTab;
+        OpenSettingsPage(AdvancedPage);
+        sidebarWidth.Value = Sidebar.OpenPaneLength;
+        AdvancedPage.ChangeView(null, 0, null, true);
+        FocusLater(AdvancedBack);
+    }
+
+    private void BackToSettings(object sender, RoutedEventArgs e)
+    {
+        var row = openTool is { } tool
+            ? toolRows.Find(item => item.Tool == tool)?.Button ?? (tool == resetTool ? ResetButton : tool == versionsTool ? ChooseVersion : ViewNotes)
+            : ShortcutsPage.Visibility == Visibility.Visible ? ShortcutsRow : AdvancedRow;
+        OpenSettings();
+        FocusLater(row);
+    }
+
+    // A page that was just shown can't take the focus before its layout is ready.
+    private void FocusLater(Control control) => DispatcherQueue.TryEnqueue(() => control.Focus(FocusState.Programmatic));
 
     private void ShowSettings()
     {
@@ -117,7 +154,7 @@ public sealed partial class MainWindow
         ApplyLanguage();
         if (previous.JumpList != next.JumpList) PublishJumpList(true);
         if (previous.RestoreJobs != next.RestoreJobs) SaveWorkspace();
-        PreferenceError.IsOpen = false;
+        PreferenceError.IsOpen = ToolError.IsOpen = false;
         if (previous.KeyBindings != next.KeyBindings) DrawShortcuts();
         if (previous.WatchDownloads != next.WatchDownloads || previous.Notifications != next.Notifications)
             ConfigureWindows();
@@ -132,8 +169,17 @@ public sealed partial class MainWindow
 
     private void ShowPreferenceError(string message)
     {
+        if (openTool != null)
+        {
+            ToolError.Message = L(message);
+            ToolError.IsOpen = true;
+            ToolPage.ChangeView(null, 0, null);
+            return;
+        }
         PreferenceError.Message = L(message);
         PreferenceError.IsOpen = true;
+        // The message is at the top of the main page.
+        if (AdvancedPage.Visibility == Visibility.Visible || ShortcutsPage.Visibility == Visibility.Visible) OpenSettingsPage(SettingsPage);
         SettingsPage.ChangeView(null, 0, null);
     }
 

@@ -14,6 +14,7 @@ public sealed partial class MainWindow
     private bool closed;
     private string? updateStatus;
     private DateTime? lastUpdateCheck;
+    private VelopackAsset? readyUpdate;
 
     private string CurrentVersion => ReleaseNotes.DisplayVersion(
         updates.CurrentVersion?.ToString() ?? typeof(App).Assembly.GetName().Version!.ToString(3));
@@ -25,7 +26,7 @@ public sealed partial class MainWindow
         AutoUpdates.IsOn = UpdatePreferences.Automatic;
         syncingSettings = false;
         RefreshVersionLabel();
-        if (updates.IsInstalled && updates.UpdatePendingRestart != null) UpdateBadge.Visibility = Visibility.Visible;
+        if (updates.IsInstalled && updates.UpdatePendingRestart is { } pending) ShowUpdate(true, pending);
         Closed += (_, _) => { closed = true; restoring?.Cancel(); };
     }
 
@@ -110,9 +111,9 @@ public sealed partial class MainWindow
             var available = await updates.CheckForUpdatesAsync();
             if (closed) return;
             lastUpdateCheck = DateTime.Now;
-            UpdateBadge.Visibility = available == null ? Visibility.Collapsed : Visibility.Visible;
-            if (available == null) { SetUpdateStatus("You’re up to date."); return; }
+            if (available == null) { ShowUpdate(false); SetUpdateStatus("You’re up to date."); return; }
             var asset = available.TargetFullRelease;
+            ShowUpdate(true, readyUpdate?.Version == asset.Version ? readyUpdate : null);
             var version = ReleaseNotes.DisplayVersion(asset.Version.ToString());
             SetUpdateStatus($"Version {version} is available.");
             if (manual)
@@ -129,12 +130,9 @@ public sealed partial class MainWindow
             downloading = false;
             if (closed) return;
             SetUpdateStatus("Update downloaded.");
-            // An automatic update installs on the next launch if this can't ask now.
-            if (!CanPrompt || !await Show(FeatureDialog($"Update ready · {version}",
-                Fields(OpenJobsHint(), NotesView(asset.NotesMarkdown)), "Restart now", "Later")) || transfer != null) return;
-            SaveWorkspace();
-            EndSession();
-            updates.ApplyUpdatesAndRestart(available);
+            ShowUpdate(true, asset);
+            // The sidebar keeps the update within reach. It also installs on the next launch.
+            await OfferUpdateAsync();
         }
         catch (Exception ex)
         {
@@ -152,6 +150,42 @@ public sealed partial class MainWindow
         }
     }
 
+    // A dot on Settings announces an available update. A downloaded one gets its own item in the sidebar.
+    private void ShowUpdate(bool available, VelopackAsset? ready = null)
+    {
+        readyUpdate = ready;
+        UpdateTab.Visibility = ready == null ? Visibility.Collapsed : Visibility.Visible;
+        UpdateBadge.Visibility = available && ready == null ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private async Task OfferUpdateAsync()
+    {
+        if (readyUpdate is not { } asset || !CanPrompt) return;
+        if (!await Show(FeatureDialog($"Update ready · {ReleaseNotes.DisplayVersion(asset.Version.ToString())}",
+            Fields(OpenJobsHint(), NotesView(asset.NotesMarkdown)), "Restart now", "Later")) || transfer != null || closed) return;
+        SaveWorkspace();
+        EndSession();
+        updates.ApplyUpdatesAndRestart(asset);
+    }
+
+    private async void UpdateClicked()
+    {
+        // The update card shows what is keeping it from restarting now.
+        if (transfer != null || checkingUpdates || restoring != null)
+        {
+            OpenSettings();
+            UpdatesCard.StartBringIntoView();
+            if (transfer != null) SetUpdateStatus("Finish the extraction before making changes.");
+            return;
+        }
+        try { await OfferUpdateAsync(); }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine(ex);
+            if (!closed) SetUpdateStatus("Couldn’t check for or install updates.");
+        }
+    }
+
     private const string InstallHint = "Install Google Drive Extractor using the Velopack installer to enable updates.";
 
     private TextBlock OpenJobsHint() => new()
@@ -165,15 +199,6 @@ public sealed partial class MainWindow
         XamlRoot = Root.XamlRoot, RequestedTheme = Root.RequestedTheme, FlowDirection = Direction,
         Title = L(title), Content = content, PrimaryButtonText = L(action ?? ""), CloseButtonText = L(close ?? (action == null ? "Close" : "Cancel"))
     };
-
-    private ContentDialog Wide(string title, FrameworkElement content, string? action = null)
-    {
-        double width = Math.Clamp(Root.ActualWidth - 120, 400, 900);
-        content.Width = width - 52;
-        var dialog = FeatureDialog(title, content, action);
-        dialog.Resources["ContentDialogMaxWidth"] = width;
-        return dialog;
-    }
 
     private async Task<bool> Show(ContentDialog dialog)
     {
@@ -189,7 +214,10 @@ public sealed partial class MainWindow
         return panel;
     }
 
-    private static ScrollViewer NotesView(string? markdown, double height = 440)
+    private static ScrollViewer NotesView(string? markdown, double height = 440) =>
+        new() { Content = NotesContent(markdown), MaxHeight = height, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+
+    private static FrameworkElement NotesContent(string? markdown)
     {
         if (string.IsNullOrWhiteSpace(markdown)) markdown = L("No release notes were provided.");
         FrameworkElement content;
@@ -201,21 +229,10 @@ public sealed partial class MainWindow
         }
         content.MaxWidth = 560;
         content.HorizontalAlignment = HorizontalAlignment.Left;
-        return new ScrollViewer { Content = content, MaxHeight = height, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        return content;
     }
 
-    private async void ReleaseNotesClick(object sender, RoutedEventArgs e)
-    {
-        if (!Available) return;
-        string version = CurrentVersion, notes = "";
-        try
-        {
-            notes = ReleaseNotes.ReadHistory(await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "versions.md")), version)
-                .FirstOrDefault(n => n.Version == version)?.Markdown ?? "";
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { System.Diagnostics.Debug.WriteLine(ex); }
-        if (Available) await Show(FeatureDialog($"Release notes · {version}", NotesView(notes)));
-    }
+    private void ReleaseNotesClick(object sender, RoutedEventArgs e) => OpenTool(notesTool);
 
     private async void GitHubClick(object sender, RoutedEventArgs e) => await Launcher.LaunchUriAsync(new Uri(ReleaseSource.Repository));
 }

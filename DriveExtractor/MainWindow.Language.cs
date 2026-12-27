@@ -63,7 +63,7 @@ public sealed partial class MainWindow
     private void TranslatePage()
     {
         // Windows would label switches in its own display language.
-        foreach (var toggle in Elements(SettingsStack).OfType<ToggleSwitch>()) (toggle.OnContent, toggle.OffContent) = (L("On"), L("Off"));
+        foreach (var toggle in Elements(SettingsStack).Concat(Elements(AdvancedStack)).OfType<ToggleSwitch>()) (toggle.OnContent, toggle.OffContent) = (L("On"), L("Off"));
         if (LanguageIndex == 0 && translated == 0) return;
         var previous = translated;
         translated = LanguageIndex;
@@ -96,7 +96,7 @@ public sealed partial class MainWindow
         }
         foreach (var tab in Sidebar.MenuItems.Concat(Sidebar.FooterMenuItems).OfType<NavigationViewItem>()) Localize(tab);
         foreach (var panel in new FrameworkElement[] { Welcome, AddMore, Privacy, SettingsStack, QueuePage, ActivityPage,
-            CompletionPage, Output, TransferPanel, Search, Advanced, ExtraSettings, HelpLabel, PreviewHeading, NewJobButton, ResetFilter, Summary, PreviewDragStatus, SelectionCommands, Master })
+            CompletionPage, Output, TransferPanel, Search, AdvancedStack, ShortcutsStack, ToolBack, HelpLabel, PreviewHeading, NewJobButton, ResetFilter, Summary, PreviewDragStatus, SelectionCommands, Master })
             foreach (var element in Elements(panel).ToArray()) Localize(element);
         if (current == null) Heading.Text = Map("Combine Drive ZIPs");
         foreach (var element in Elements(Review).OfType<ButtonBase>().Where(b => b.Tag == null)) Localize(element);
@@ -118,6 +118,8 @@ public sealed partial class MainWindow
             if (button.Flyout is MenuFlyout menu) LocalizeMenu(menu.Items);
         }
         DrawShortcuts();
+        if (previous != translated) DrawToolRows();
+        FilterSettings();
         Intro.Title = Map(Intro.Title);
         Intro.Message = Map(Intro.Message);
     }

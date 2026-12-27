@@ -84,17 +84,6 @@ internal sealed class AppSession : IDisposable
         process.WaitForExit();
     }
 
-    public void SelectContaining(string text) => Wait($"list item '{text}'", () =>
-    {
-        foreach (AutomationElement item in window.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.ListItem)))
-            if (item.Current.Name.StartsWith(text, StringComparison.Ordinal))
-            {
-                ((SelectionItemPattern)item.GetCurrentPattern(SelectionItemPattern.Pattern)).Select();
-                return true;
-            }
-        return false;
-    });
-
     public void InvokeNamed(string name) => ((InvokePattern)Named(name).GetCurrentPattern(InvokePattern.Pattern)).Invoke();
 
     public void Dialog(string title, string response = "CloseButton", bool anotherDialog = false)
