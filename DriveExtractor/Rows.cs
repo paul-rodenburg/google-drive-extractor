@@ -51,7 +51,7 @@ public sealed class TreeRow(Node node, int depth, bool open, IReadOnlyList<Archi
     public string OpenId => $"Open:{node.RelativePath}";
     public string CheckId => $"Select:{node.RelativePath}";
     public string EditId => $"Edit:{node.RelativePath}";
-    public string EditTip => Localizer.L("Rename, move or exclude this item (F2)");
+    public string EditTip => Localizer.L("Rename, move or exclude this item");
     public Thickness Indent => new(Math.Min(depth, 6) * 15, 0, 0, 0);
     public string Name => node.IsFolder ? $"{node.Name}  ({node.FileCount:N0})" : node.Name + (node.Renamed ? "  ↪" : "");
     public SolidColorBrush BadgeText => SourceRow.Contrast(System.Drawing.SystemColors.HighlightText, Colors.White);

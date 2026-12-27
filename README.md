@@ -28,7 +28,7 @@ Select **Queue** in the sidebar to see the status, size and destination of every
 
 **Watch folders…** imports new ZIPs that match a pattern such as `Photos-*` and can extract them to a chosen folder. **Export jobs…** saves paths and selections for another PC. Copy the original ZIPs separately.
 
-**Tools** can find additional matching parts in Downloads, compare selected output with an existing folder or export a single ZIP. Review the paths and folder sizes, browse thumbnails, compare two checked copies or restore exclusions. Use Ctrl+F to search, Ctrl+A to select matches, F2 to rename and Ctrl+Z to undo an edit. Press Ctrl+/ for all shortcuts or Ctrl+Shift+P to search commands.
+**Tools** can find additional matching parts in Downloads, compare selected output with an existing folder or export a single ZIP. Review the paths and folder sizes, browse thumbnails, compare two checked copies or restore exclusions. Use Ctrl+F to search, Ctrl+A to select matches, F2 to rename and Ctrl+Z to undo an edit. Press Ctrl+/ to see and change all shortcuts in Settings or Ctrl+Shift+P to search commands.
 
 **Job options** lets you name the output folder, save presets and enable a second read of the written files. For new folders, you can also unpack embedded ZIPs one level while keeping the ZIPs. Allow additional space for their contents.
 

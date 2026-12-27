@@ -143,6 +143,7 @@ internal static class FeatureTests
         LostDrive(Directory.CreateDirectory(Path.Combine(root,"lost-drive")).FullName);
         Temporary(Directory.CreateDirectory(Path.Combine(root,"temporary")).FullName);
         Startup(Directory.CreateDirectory(Path.Combine(root,"startup")).FullName);
+        KeyBindings();
         Languages();
     }
 
@@ -257,6 +258,28 @@ internal static class FeatureTests
         bool simple = Preferences.Load(settings).Simple;
         File.WriteAllText(settings,"{}");
         Check(simple && !Preferences.Load(settings).Simple,"New profiles start simplified and existing profiles keep the full interface");
+    }
+
+    static void KeyBindings()
+    {
+        var rename = Shortcuts.Actions.First(a => a.Name == "Rename the focused item");
+        var filter = Shortcuts.Actions.First(a => a.Name == "Filter");
+        var search = Shortcuts.Actions.First(a => a.Name == "Search the preview");
+        Check(Shortcuts.Actions.Where(a => a.Default != "").All(a => Shortcut.Parse(a.Default) is { } key && key.ToString() == a.Default &&
+            Shortcuts.Problem(a, key) == null && Shortcuts.Owner("", key) == a) && Shortcuts.Actions.All(a => Localizer.Catalog.ContainsKey(a.Name)),
+            "Default shortcuts are valid, unique and translated");
+        var f2 = Shortcut.Parse("F2")!.Value;
+        var saved = Shortcuts.Set("", filter, f2);
+        Check(Shortcuts.Owner(saved, f2) == filter && Shortcuts.For(saved, rename) == null && Shortcuts.Valid(saved), "Assigning a used shortcut removes it from the other action");
+        Check(Shortcuts.Set(Shortcuts.Set(saved, rename, f2), filter, null) == "", "Restoring the defaults leaves nothing to save");
+        Check(Shortcuts.For("Filter=Ctrl+F", search) == null, "A saved shortcut wins over a default");
+        var equals = Shortcuts.Set("", filter, new Shortcut(187, true));
+        Check(Shortcuts.For(equals, filter) == new Shortcut(187, true) && Shortcuts.Valid(equals), "Save shortcuts with symbols");
+        Check(Shortcuts.Problem(filter, new Shortcut(46)) != null && Shortcuts.Problem(rename, new Shortcut(46)) == null &&
+            Shortcuts.Problem(filter, new Shortcut('E')) != null && Shortcuts.Problem(filter, new Shortcut('C', true)) != null &&
+            Shortcuts.Problem(filter, new Shortcut(13, true)) != null, "Reject reserved keys and plain letters");
+        Check(!Shortcuts.Valid("Filter") && !Shortcuts.Valid("Filter=E") && !Shortcuts.Valid("Filter=F3\nVerify=F3") && Shortcuts.Valid("Retired action=F3"),
+            "Reject damaged shortcut settings");
     }
 
     static void Languages()

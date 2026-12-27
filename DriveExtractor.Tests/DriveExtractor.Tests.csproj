@@ -9,6 +9,7 @@
     <Compile Include="../DriveExtractor/ReleaseNotes.cs" Link="ReleaseNotes.cs" />
     <None Include="../versions.md" Link="versions.md" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../DriveExtractor/Preferences.cs" Link="Preferences.cs" />
+    <Compile Include="../DriveExtractor/Shortcuts.cs" Link="Shortcuts.cs" />
     <Compile Include="../DriveExtractor/Localizer.cs" Link="Localizer.cs" />
     <Compile Include="../DriveExtractor/LaunchRecord.cs" Link="LaunchRecord.cs" />
     <None Include="../DriveExtractor/Languages.tsv" Link="Languages.tsv" CopyToOutputDirectory="PreserveNewest" />

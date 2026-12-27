@@ -117,6 +117,7 @@ public sealed partial class MainWindow
             Localize(button);
             if (button.Flyout is MenuFlyout menu) LocalizeMenu(menu.Items);
         }
+        DrawShortcuts();
         Intro.Title = Map(Intro.Title);
         Intro.Message = Map(Intro.Message);
     }

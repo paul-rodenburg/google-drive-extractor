@@ -24,6 +24,7 @@ public sealed partial class MainWindow
         InterfacePicker.ItemsSource = Localizer.Names;
         ShowSettings();
         ApplyTheme();
+        DrawShortcuts();
         IncludeSubfolders.Toggled += SaveSwitches;
         OpenWhenDone.Toggled += SaveSwitches;
         PreserveDates.Toggled += SaveSwitches;
@@ -117,6 +118,7 @@ public sealed partial class MainWindow
         if (previous.JumpList != next.JumpList) PublishJumpList(true);
         if (previous.RestoreJobs != next.RestoreJobs) SaveWorkspace();
         PreferenceError.IsOpen = false;
+        if (previous.KeyBindings != next.KeyBindings) DrawShortcuts();
         if (previous.WatchDownloads != next.WatchDownloads || previous.Notifications != next.Notifications)
             ConfigureWindows();
         if (previous.Theme != next.Theme) ApplyTheme();
