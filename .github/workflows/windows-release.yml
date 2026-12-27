@@ -1,0 +1,52 @@
+name: Build Windows release
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+permissions:
+  contents: read
+jobs:
+  release:
+    runs-on: windows-2025
+    environment: release
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+      - name: Build and test
+        shell: pwsh
+        run: |
+          dotnet build DriveExtractor.slnx -c Release
+          if ($LASTEXITCODE) { exit 1 }
+          dotnet run --project DriveExtractor.Tests -c Release --no-build
+          if ($LASTEXITCODE) { exit 1 }
+          dotnet run --project DriveExtractor.Tests -c Release --no-build -- --performance
+      - name: Package and verify
+        shell: pwsh
+        env:
+          PFX: ${{ secrets.WINDOWS_SIGNING_PFX_BASE64 }}
+          PFX_PASSWORD: ${{ secrets.WINDOWS_SIGNING_PASSWORD }}
+        run: |
+          $number = (Select-String '^## (\d+\.\d+(?:\.\d+)?)\s*$' versions.md | Select-Object -First 1).Matches[0].Groups[1].Value
+          if ($number.Split('.').Length -eq 2) { $number += '.0' }
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and ($env:GITHUB_REF_NAME -replace '^v','') -notin @($number,($number -replace '\.0$',''))) { throw 'Tag and release notes disagree.' }
+          if ($env:PFX) {
+            $file = Join-Path $env:RUNNER_TEMP 'signing.pfx'
+            [IO.File]::WriteAllBytes($file,[Convert]::FromBase64String($env:PFX))
+            $password = ConvertTo-SecureString $env:PFX_PASSWORD -AsPlainText -Force
+            $cert = Import-PfxCertificate -FilePath $file -Password $password -CertStoreLocation Cert:\CurrentUser\My
+            Remove-Item -LiteralPath $file
+            $env:DRIVE_SIGN_SHA1 = ($cert | Where-Object HasPrivateKey | Select-Object -First 1).Thumbprint
+            if (!$env:DRIVE_SIGN_SHA1) { throw 'Missing private key.' }
+          }
+          $env:PFX = $env:PFX_PASSWORD = $null
+          ./build.ps1 -ExplorerMenu
+          dotnet run --project DriveExtractor.Tests -c Release --no-build -- --verify-release "releases/$number"
+          if ($LASTEXITCODE) { exit 1 }
+          dotnet run --project DriveExtractor.UiTests -c Release --no-build -- --app ./artifacts/DriveExtractor/DriveExtractor.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-x64
+          path: releases/
+          if-no-files-found: error

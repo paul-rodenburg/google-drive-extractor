@@ -1,5 +1,3 @@
-using System.Text.RegularExpressions;
-
 namespace DriveExtractor.Core;
 
 public sealed class Node(string name, string relativePath, Member? entry = null)
@@ -8,7 +6,8 @@ public sealed class Node(string name, string relativePath, Member? entry = null)
     public string RelativePath { get; } = relativePath;
     public Member? Entry { get; } = entry;
     public bool IsFolder => Entry == null;
-    public bool Renamed => Entry != null && Name != Entry.Parts[^1];
+    public bool Renamed => Entry != null && RelativePath != Entry.Original.Replace('/', Path.DirectorySeparatorChar);
+    public int FileCount { get; internal set; }
     public SortedSet<int> Sources { get; } = [];
     public long Bytes { get; internal set; }
     public List<Node> Children { get; } = [];
@@ -55,6 +54,7 @@ public sealed record MergePlan(IReadOnlyList<Archive> Archives, Node Root, List<
                 }
                 folder.Sources.Add(i);
                 folder.Bytes += item.Length;
+                if (!item.Directory) folder.FileCount++;
                 parent = folder;
             }
         }
@@ -105,12 +105,11 @@ public sealed record MergePlan(IReadOnlyList<Archive> Archives, Node Root, List<
 
     private static string? FindGap(IEnumerable<Archive> archives)
     {
-        var parts = archives.Select(a => Regex.Match(a.Name, @"^(.+\d{8}T\d{6}Z)-(\d{3,5})\.zip$",
-            RegexOptions.IgnoreCase)).Where(m => m.Success);
-        foreach (var group in parts.GroupBy(m => m.Groups[1].Value, StringComparer.OrdinalIgnoreCase))
+        var parts = archives.Select(a => Preview.PartOf(a.Name)).OfType<PartName>().Where(p => p.Number.HasValue);
+        foreach (var group in parts.GroupBy(p => p.Series.Length > 0 ? $"{p.Download}-{p.Series}" : p.Download, StringComparer.OrdinalIgnoreCase))
         {
             int expected = 1;
-            foreach (var number in group.Select(m => int.Parse(m.Groups[2].Value)).Distinct().Order())
+            foreach (var number in group.Select(p => p.Number!.Value).Distinct().Order())
             {
                 if (number > expected) return $"Part {expected:000} may be missing from {group.Key}.";
                 expected = number + 1;

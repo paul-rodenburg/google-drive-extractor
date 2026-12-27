@@ -2,4 +2,5 @@
   <Project Path="DriveExtractor/DriveExtractor.csproj" />
   <Project Path="DriveExtractor.Core/DriveExtractor.Core.csproj" />
   <Project Path="DriveExtractor.Tests/DriveExtractor.Tests.csproj" />
+  <Project Path="DriveExtractor.UiTests/DriveExtractor.UiTests.csproj" />
 </Solution>

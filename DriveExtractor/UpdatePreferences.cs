@@ -2,9 +2,7 @@ namespace DriveExtractor;
 
 internal static class UpdatePreferences
 {
-    private static readonly string SettingsFile = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "GoogleDriveExtractor", "automatic-updates.txt");
+    private static readonly string SettingsFile = Path.Combine(Program.DataDirectory, "automatic-updates.txt");
 
     public static bool Automatic
     {

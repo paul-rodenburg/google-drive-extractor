@@ -14,31 +14,38 @@ public sealed partial class MainWindow : Window
     private readonly HashSet<Node> expanded = [];
     private CancellationTokenSource? active;
     private bool closeOnCancel;
-    private string? outputOverride;
-    private bool dialogOpen;
+
+    // Keep navigation and its automation peers disabled until the dialog has finished closing.
+    private bool DialogOpen
+    {
+        get;
+        set
+        {
+            field = value;
+            Sidebar.IsEnabled = !value && active == null;
+        }
+    }
 
     public MainWindow()
     {
         InitializeComponent();
         Sidebar.SelectedItem = ExtractTab;
-        Sidebar.SelectionChanged += (_, args) =>
+        Sidebar.PaneOpened += (_, _) => ExpandJobs();
+        Sidebar.SelectionChanged += (_, _) => Navigate();
+        Sidebar.ItemInvoked += (_, e) =>
         {
-            bool settings = ReferenceEquals(args.SelectedItem, SettingsTab);
-            Workspace.Visibility = settings ? Visibility.Collapsed : Visibility.Visible;
-            SettingsPage.Visibility = settings ? Visibility.Visible : Visibility.Collapsed;
+            if (CompletionPage.Visibility == Visibility.Visible && ReferenceEquals(e.InvokedItemContainer, Sidebar.SelectedItem))
+                Navigate();
         };
-        InitializeUpdates();
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(TitleStrip);
         InitializeSettings();
+        InitializeUpdates();
+        ApplyLayoutSettings();
         AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "DriveExtractor.ico"));
-        AppWindow.Closing += (_, e) =>
-        {
-            if (active == null) return;
-            e.Cancel = true;
-            closeOnCancel = true;
-            active.Cancel();
-        };
+        AppWindow.Closing += ClosingApp;
+        Root.ActualThemeChanged += (_, _) => ApplyTheme();
+        Closed += (_, _) => StopDesktop();
     }
 
     private async void OnLoaded(object sender, RoutedEventArgs e)
@@ -55,41 +62,45 @@ public sealed partial class MainWindow : Window
         int width = Math.Min(Px(1180), area.Width);
         int height = Math.Min(Px(720), area.Height);
         AppWindow.MoveAndResize(new(area.X + (area.Width - width) / 2, area.Y + (area.Height - height) / 2, width, height));
-        if (AutoUpdates.IsOn && updates.IsInstalled && pending == null)
-            _ = CheckUpdatesAsync(automatic: true);
-        var args = Environment.GetCommandLineArgs().Skip(1).ToArray();
-        if (args.Length != 0) await Import(args);
+        StartWindowsServices();
+        await StartWorkspace();
+        await ReceiveInputs(Program.Inputs);
+        // Last, so the update dialog never meets a question about restored jobs or imports.
+        if (AutoUpdates.IsOn && updates.IsInstalled) await CheckUpdatesAsync(false);
     }
 
-    private bool Available => active == null && !dialogOpen;
+    private bool Available => active == null && !DialogOpen && previewDrag == null;
 
-    private async Task<bool> Dialog(string title, string body, string? action = null)
+    private async Task<bool> Dialog(string title, string body, string? action = null, bool raw = false)
     {
-        dialogOpen = true;
+        DialogOpen = true;
         try
         {
+            var message = new TextBlock { Text = raw ? body : L(body), TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true };
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(message, "DialogBody");
             var dialog = new ContentDialog
             {
-                XamlRoot = Root.XamlRoot, RequestedTheme = Root.RequestedTheme, Title = title, CloseButtonText = "Close",
-                PrimaryButtonText = action ?? "",
+                XamlRoot = Root.XamlRoot, RequestedTheme = Root.RequestedTheme, FlowDirection = Direction, Title = raw ? title : L(title), CloseButtonText = L(action == null ? "Close" : "Cancel"),
+                PrimaryButtonText = L(action ?? ""),
                 Content = new ScrollViewer
                 {
                     MaxHeight = 300,
-                    Content = new TextBlock { Text = body, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true }
+                    Content = message
                 }
             };
             return await dialog.ShowAsync() == ContentDialogResult.Primary;
         }
-        finally { dialogOpen = false; }
+        finally { DialogOpen = false; }
     }
 
     private async void ShowHelp(object sender, RoutedEventArgs e)
     {
         if (Available) await Dialog("How it works",
-            "1. Add all ZIPs from one Google Drive download. In Settings, choose whether to include subfolders when adding a folder.\n\n" +
-            "2. Expand folders to check the merged paths. Hover over an item to see its source ZIPs. Select a file to see its details. Remove unrelated ZIPs with ×.\n\n" +
-            "3. Choose a location and select Extract all. A new folder keeps existing files safe. Duplicate names get a number, as shown in the preview.\n\n" +
-            "Only paths stored in the ZIPs can be restored. Check that you have every part, including the last one.");
+            "1. Use New extraction to start another download. Select a job under Queue to review it or use × to remove it. Extract queue runs pending jobs in sidebar order.\n\n" +
+            "2. Select a ZIP to filter the tree. Open a file for a preview or use the pencil to change its path. Check items to extract or drag a selection. Search alone does not limit extraction.\n\n" +
+            "3. Choose a destination and conflict rule. Save for later or close while extracting to resume from Saved jobs. History also has CSV reports and recent imports.\n\n" +
+            "Only paths stored in the ZIPs can be restored. Check that you have every part, including the last one.\n\n" +
+            "Select marks items to extract. Exclude leaves an item out of the output and can be undone. Remove takes a job or ZIP out of this app. Neither deletes files from your disk. Only actions named Delete, Recycle, Clean or Overwrite change files on disk.");
     }
 
     private async void ChooseZips(object sender, RoutedEventArgs e)
@@ -126,9 +137,10 @@ public sealed partial class MainWindow : Window
         if (!Available) return;
         try
         {
-            if (await PickFolder("Select location") is string path)
+            if (current is { } group && await PickFolder("Select location") is string path)
             {
-                outputOverride = path;
+                group.OutputOverride = path;
+                MarkPending(group);
                 UpdateDestination();
             }
         }
@@ -139,7 +151,7 @@ public sealed partial class MainWindow : Window
     {
         if (!Available || !e.DataView.Contains(StandardDataFormats.StorageItems)) return;
         e.AcceptedOperation = DataPackageOperation.Copy;
-        e.DragUIOverride.Caption = "Add to preview";
+        e.DragUIOverride.Caption = L(ReferenceEquals(Sidebar.SelectedItem, current?.Tab) ? "Add to preview" : "Start a new job");
         DropHint.Visibility = Visibility.Visible;
         e.Handled = true;
     }
@@ -154,21 +166,23 @@ public sealed partial class MainWindow : Window
         try
         {
             var items = await e.DataView.GetStorageItemsAsync();
-            Sidebar.SelectedItem = ExtractTab;
-            await Import(items.Select(item => item.Path).ToArray());
+            await Import(items.Select(item => item.Path).ToArray(), newJob: !ReferenceEquals(Sidebar.SelectedItem, current?.Tab));
         }
         catch (Exception ex) { await Dialog("Could not add selection", ex.Message); }
     }
 
     private async Task Run(string title, bool scanning, Func<CancellationToken, Task> work)
     {
+        if (!scanning) { await RunTransfer(title, work); return; }
         using var cts = new CancellationTokenSource();
         active = cts;
-        Operation.Text = title;
+        Operation.Text = L(title);
+
+        Sidebar.IsEnabled = false;
         Bar.IsIndeterminate = scanning;
         Bar.Value = 0;
         Count.Text = "";
-        Status.Text = scanning ? "Checking ZIP files…" : "Preparing folders…";
+        Status.Text = L("Checking ZIP files…");
         Workspace.IsHitTestVisible = false;
         Busy.Visibility = Visibility.Visible;
         CancelButton.Focus(FocusState.Programmatic);
@@ -177,7 +191,8 @@ public sealed partial class MainWindow : Window
         catch (Exception ex)
         {
             closeOnCancel = false;
-            await Dialog(scanning ? "Could not build preview" : "Extraction stopped", ex.Message);
+            Notify("Action needed", ex.Message);
+            await Dialog(scanning ? title : "Extraction stopped", ex.Message);
         }
         finally
         {
@@ -185,69 +200,63 @@ public sealed partial class MainWindow : Window
             Busy.Visibility = Visibility.Collapsed;
             Workspace.IsHitTestVisible = true;
             active = null;
-            if (closeOnCancel) Close();
+            Sidebar.IsEnabled = true;
+            if (closeOnCancel && transfer == null) Close();
         }
     }
 
     private void Cancel(object sender, RoutedEventArgs e)
     {
         active?.Cancel();
-        Operation.Text = "Canceling…";
+        Operation.Text = L("Canceling…");
     }
 
-    private Task Import(string[] paths) => Run("Building preview", true, async token =>
+    private void Display(Collection? group)
     {
-        var progress = new Progress<string>(text => Status.Text = text);
-        var result = await Task.Run(() => Importer.Scan(paths, plan.Archives, progress, token, preferences.IncludeSubfolders));
-        var next = await Task.Run(() => MergePlan.Create(result.Archives, token));
-        token.ThrowIfCancellationRequested();
-        Display(next);
-        if (result.Errors.Count != 0)
-            await Dialog("Some items could not be added", string.Join("\n\n", result.Errors));
-    });
-
-    private async void RemoveSource(object sender, RoutedEventArgs e)
-    {
-        if (!Available || sender is not Button { Tag: string path }) return;
-        await Run("Updating preview", true, async token =>
-        {
-            var next = await Task.Run(() => MergePlan.Create(plan.Archives.Where(a => a.Path != path).ToArray(), token));
-            token.ThrowIfCancellationRequested();
-            Display(next);
-        });
-    }
-
-    private void Clear(object sender, RoutedEventArgs e)
-    {
-        if (Available) Display(MergePlan.Create([]));
-    }
-
-    private void Display(MergePlan next)
-    {
-        plan = next;
-        bool empty = plan.Archives.Count == 0;
+        plan = group?.Plan ?? MergePlan.Create([]);
+        PreviewDragStatus.Text = L(PreviewDragHint);
+        bool empty = group == null;
         Welcome.Visibility = Privacy.Visibility = HelpLabel.Visibility = empty ? Visibility.Visible : Visibility.Collapsed;
-        AddMore.Visibility = Review.Visibility = Output.Visibility = empty ? Visibility.Collapsed : Visibility.Visible;
-        Sources.ItemsSource = plan.Archives.Select((a, i) => new SourceRow(a, i)).ToList();
-        if (empty)
+        NewJobButton.Visibility = AddMore.Visibility = Review.Visibility = Output.Visibility = empty ? Visibility.Collapsed : Visibility.Visible;
+        Search.Text = group?.SearchText ?? "";
+        minimum = group?.Minimum ?? 0;
+        maximum = group?.Maximum ?? long.MaxValue;
+        MergeChoice.SelectedIndex = (int)(group?.Policy ?? Conflict.NewFolder);
+        Sources.ItemsSource = plan.Archives.Select((a, i) => new SourceRow(a, i, preferences.Compact)).ToList();
+        Sources.SelectedIndex = group?.SourceIndex ?? -1;
+        if (group == null)
         {
             expanded.Clear();
-            Heading.Text = "Combine Drive ZIPs";
-            Summary.Text = "Restore a split Google Drive download to a single folder.";
+            Heading.Text = L("Combine Drive ZIPs");
+            ToolTipService.SetToolTip(Heading, null);
+            Summary.Text = collections.Count == 0 ? L("Restore a split Google Drive download to a single folder.")
+                : L($"{collections.Count} in the queue · Add ZIPs to start another.");
             Tree.ItemsSource = null;
-            outputOverride = null;
+            LoadHome();
             return;
         }
-        Heading.Text = "Review files";
-        Summary.Text = $"{Format.Amount(plan.FileCount, "file")}   ·   {Format.Amount(plan.Folders.Count, "folder")}   ·   {Format.Size(plan.Root.Bytes)} extracted";
-        SourceCount.Text = $"ZIP files ({plan.Archives.Count})";
+        Heading.Text = group.DisplayTitle;
+        ToolTipService.SetToolTip(Heading, group.Title);
+        Summary.Text = $"{Format.Amount(plan.FileCount, "file")}   ·   {Format.Amount(plan.Folders.Count, "folder")}   ·   {Format.Size(plan.Root.Bytes)}";
+        SourceCount.Text = L($"ZIP files ({plan.Archives.Count})");
         List<string> warnings = [];
+        warnings.AddRange(Core.Downloads.Warnings(group.Originals));
         if (plan.GapWarning != null) warnings.Add(plan.GapWarning);
-        if (plan.Renamed > 0) warnings.Add($"Name conflicts resolved for {Format.Amount(plan.Renamed, "file")}. All copies will be kept.");
-        Warnings.Message = string.Join(" ", warnings);
+        if (plan.Renamed > 0) warnings.Add($"Name conflicts resolved: {plan.Renamed:N0}. All copies will be kept.");
+        if (group.Repairs > 0) warnings.Add($"Adjusted {group.Repairs} paths for Windows. See Tools → Check paths.");
+        if (group.Originals.Sum(a => a.FileCount) > plan.FileCount)
+            warnings.Add($"{group.Originals.Sum(a => a.FileCount) - plan.FileCount:N0} files excluded.");
+        warningDetails = warnings;
+        Warnings.Message = warnings.Count == 0 ? "" : L(warnings[0]) + (warnings.Count > 1 ? $" (+{warnings.Count - 1})" : "");
         Warnings.IsOpen = warnings.Count > 0;
         UpdateDestination();
-        ResetPreview();
+        if (group.Expanded == null) ResetPreview();
+        else
+        {
+            expanded.Clear();
+            expanded.UnionWith(group.Expanded);
+            RenderTree();
+        }
     }
 
     private void ResetPreview()
@@ -255,32 +264,6 @@ public sealed partial class MainWindow : Window
         expanded.Clear();
         expanded.UnionWith(preferences.ExpandedFolders(plan));
         RenderTree();
-    }
-
-    private void UpdateDestination()
-    {
-        var parent = preferences.DestinationParent(plan.Archives[0].Path, outputOverride);
-        Destination.Text = Extractor.NextDestination(parent);
-        ToolTipService.SetToolTip(Destination, Destination.Text);
-    }
-
-    private void RenderTree()
-    {
-        var rows = new List<TreeRow>();
-        void Visit(Node parentNode, int depth)
-        {
-            foreach (var child in parentNode.Children)
-            {
-                bool open = expanded.Contains(child);
-                rows.Add(new(child, depth, open, plan.Archives));
-                if (open) Visit(child, depth + 1);
-            }
-        }
-        Visit(plan.Root, 0);
-        Tree.ItemsSource = rows;
-        ExpandButton.Content = plan.Folders.All(f => f.Children.Count == 0 || expanded.Contains(f))
-            ? "Collapse all" : "Expand all";
-        ExpandButton.IsEnabled = plan.Folders.Any(f => f.Children.Count > 0);
     }
 
     private void ToggleAll(object sender, RoutedEventArgs e)
@@ -291,44 +274,30 @@ public sealed partial class MainWindow : Window
         RenderTree();
     }
 
-    private async void ToggleFolder(object sender, ItemClickEventArgs e)
+    private async void ToggleFolder(object sender, Microsoft.UI.Xaml.Input.TappedRoutedEventArgs e)
     {
-        if (!Available || e.ClickedItem is not TreeRow row) return;
+        if (!Available || sender is not FrameworkElement { Tag: TreeRow row }) return;
+        e.Handled = true;
+        await OpenItemAsync(row);
+    }
+
+    private async void OpenItem(object sender, RoutedEventArgs e)
+    {
+        if (Available && sender is Button { Tag: TreeRow row }) await OpenItemAsync(row);
+    }
+
+    private async Task OpenItemAsync(TreeRow row)
+    {
         if (row.Item.Children.Count == 0)
         {
-            await Dialog(row.Name, $"{row.Detail}\n\n{row.Size}");
+            await ShowFile(row);
             return;
         }
+        if (Filtering) return;
         if (!expanded.Remove(row.Item)) expanded.Add(row.Item);
         RenderTree();
         Tree.ScrollIntoView(((List<TreeRow>)Tree.ItemsSource).First(r => r.Item == row.Item));
+        Inspect(row.Item);
     }
 
-    private async void Extract(object sender, RoutedEventArgs e)
-    {
-        if (!Available || plan.Archives.Count == 0) return;
-        var target = Destination.Text;
-        await Run("Extracting files", false, async token =>
-        {
-            var progress = new Progress<Transfer>(p =>
-            {
-                Status.Text = p.Path;
-                Bar.Value = plan.Root.Bytes == 0 ? 1 : (double)p.Bytes / plan.Root.Bytes;
-                Count.Text = $"{p.Completed:N0} of {plan.FileCount:N0} files   ·   {Format.Size(p.Bytes)}";
-            });
-            await Task.Run(() => Extractor.Extract(plan, target, progress, token, preferences.PreserveDates));
-            if (closeOnCancel) return;
-            if (preferences.OpenWhenDone || await Dialog("Extraction complete",
-                $"{Format.Amount(plan.FileCount, "file")} saved to\n{target}", "Open folder"))
-            {
-                try
-                {
-                    if (await Launcher.LaunchFolderPathAsync(target)) return;
-                }
-                catch (Exception ex) { System.Diagnostics.Debug.WriteLine(ex); }
-                await Dialog("Extraction complete", $"Could not open the folder. Your files are saved in\n{target}");
-            }
-        });
-        if (!closeOnCancel) UpdateDestination();
-    }
 }
