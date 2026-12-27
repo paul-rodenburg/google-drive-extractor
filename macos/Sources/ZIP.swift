@@ -8,6 +8,7 @@ struct DriveError: LocalizedError {
 }
 
 struct ZIPMember: Equatable {
+    var index = 0
     let name: Data
     let parts: [String]
     let directory: Bool
@@ -118,7 +119,9 @@ final class ZIPReader {
             let name = try data(offset + 46, nameLength)
             let extra = try data(offset + 46 + UInt64(nameLength), extraLength)
             offset += entryLength
-            members.append(try member(header, name: name, extra: extra))
+            var entry = try member(header, name: name, extra: extra)
+            entry.index = members.count
+            members.append(entry)
         }
         return ZIPArchive(url: url, size: length, modified: modified, members: members)
     }
@@ -134,15 +137,17 @@ final class ZIPReader {
             decoded = String(name.map { $0 < 128 ? Character(UnicodeScalar($0)) : Self.legacyCharacters[Int($0) - 128] })
         } else { throw invalid }
 
+        guard decoded.firstMatch(of: /^[a-zA-Z]:/) == nil else { throw DriveError("Unsupported drive path.") }
         let path = decoded.replacingOccurrences(of: "\\", with: "/")
         let directory = path.hasSuffix("/") || attributes & 16 != 0 || kind == 0x4000
-        let parts = path.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
+        let parts = path.utf8.split(separator: 47, omittingEmptySubsequences: false).map { String(decoding: $0, as: UTF8.self) }
         var components = parts
         while components.last == "" { components.removeLast() }
         guard !components.isEmpty, components.count <= 256, !components.contains(where: {
-            $0.isEmpty || $0 == "." || $0 == ".." || $0.utf8.count > 255 || $0.contains("\0") || $0.contains(":")
+            $0.isEmpty || $0 == "." || $0 == ".." || $0.contains("\0")
         }) else { throw DriveError("Unsupported path “\(path)”.") }
 
+        components = components.map { safeName($0) }
         guard flags & 0x2041 == 0, (kind == 0 || kind == 0x8000 || kind == 0x4000),
               attributes & 0x400 == 0 else {
             throw DriveError("Encrypted entries, links, and special files are unsupported (“\(path)”).")
@@ -198,6 +203,13 @@ final class ZIPReader {
 
     func extract(_ member: ZIPMember, to output: FileHandle, check: () throws -> Void,
                  progress: (UInt64) -> Void) throws {
+        try stream(member, check: check) { bytes in
+            try output.write(contentsOf: Data(bytes))
+            progress(UInt64(bytes.count))
+        }
+    }
+
+    func stream(_ member: ZIPMember, check: () throws -> Void, consume: (UnsafeRawBufferPointer) throws -> Void) throws {
         let local = try data(member.offset, 30)
         let nameOffset = member.offset + 30
         let start = nameOffset + UInt64(local.u16(26)) + UInt64(local.u16(28))
@@ -213,9 +225,8 @@ final class ZIPReader {
             guard count <= member.size - written else { throw damaged }
             if bytes.isEmpty { return }
             crc = crc32(crc, bytes.bindMemory(to: UInt8.self).baseAddress, UInt32(bytes.count))
-            try output.write(contentsOf: Data(bytes))
+            try consume(bytes)
             written += count
-            progress(count)
         }
 
         let chunkSize = 128 * 1024

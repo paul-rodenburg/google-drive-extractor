@@ -2,21 +2,45 @@ import Foundation
 import Darwin
 
 final class OperationCancellation: @unchecked Sendable {
-    private let lock = NSLock()
+    private let lock = NSCondition()
     private var cancelled = false
+    private var paused = false
+    private var saving = false
+    private var battery = false
+    var suspended: Bool { lock.withLock { saving } }
+    var stopping: Bool { lock.withLock { cancelled } }
 
-    func cancel() { lock.withLock { cancelled = true } }
-    func check() throws {
-        if lock.withLock({ cancelled }) { throw CancellationError() }
-    }
-
-    // Cancellation and publication share a boundary so neither can interrupt the other.
-    func publish(_ work: () throws -> Void) throws {
-        try lock.withLock {
-            if cancelled { throw CancellationError() }
-            try work()
+    func cancel(save: Bool = false) {
+        lock.withLock {
+            cancelled = true
+            saving = save
+            lock.broadcast()
         }
     }
+
+    // Resuming on battery is a deliberate choice. Respect it until this transfer ends.
+    var ignoresBattery: Bool { lock.withLock { battery } }
+    func ignoreBattery() { lock.withLock { battery = true } }
+
+    func pause(_ value: Bool) {
+        lock.withLock {
+            paused = value
+            lock.broadcast()
+        }
+    }
+
+    func check() throws {
+        try lock.withLock {
+            while paused && !cancelled { lock.wait() }
+            if cancelled { throw CancellationError() }
+        }
+    }
+
+    func publish(_ work: () throws -> Void) throws {
+        try check()
+        try work()
+    }
+
 }
 
 final class PreviewNode: @unchecked Sendable {
@@ -33,6 +57,8 @@ final class PreviewNode: @unchecked Sendable {
         self.member = member
     }
 
+    fileprivate(set) var directoryKeys = [String]()
+    fileprivate(set) var fileCount = 0
     var folder: Bool { member == nil }
     var sourceLabel: String {
         sources.count > 3 ? "\(sources.count) ZIPs" : "ZIP " + sources.sorted().map { String($0 + 1) }.joined(separator: ", ")
@@ -40,7 +66,7 @@ final class PreviewNode: @unchecked Sendable {
 
     func detail(_ archives: [ZIPArchive]) -> String {
         var lines = [path]
-        if let member, name != member.parts.last { lines.append("Originally \(member.path)") }
+        if let member, path != member.path { lines.append("Originally \(member.path)") }
         lines += sources.sorted().map { "ZIP \($0 + 1)   \(archives[$0].name)" }
         return lines.joined(separator: "\n")
     }
@@ -58,7 +84,7 @@ struct MergePlan: Sendable {
 
     static let empty = MergePlan(archives: [], root: PreviewNode("", ""), folders: [], files: [], renamed: 0, gap: nil)
 
-    static func build(_ archives: [ZIPArchive], check: () throws -> Void) throws -> MergePlan {
+    static func build(_ archives: [ZIPArchive], paths: [String: String] = [:], check: () throws -> Void) throws -> MergePlan {
         let root = PreviewNode("", "")
         var index: [ObjectIdentifier: [String: PreviewNode]] = [:]
         var suffixes: [String: Int] = [:]
@@ -77,14 +103,23 @@ struct MergePlan: Sendable {
             parent.children.append(node)
         }
 
-        for (source, archive) in archives.enumerated() {
-            for member in archive.members {
+        // Preserve the original catalog for verification and use edited paths only in the tree.
+        let mapped = try archives.enumerated().map { source, archive in
+            try archive.members.enumerated().compactMap { index, member -> (ZIPMember, [String])? in
+                try check()
+                guard !paths.isEmpty, let path = paths["\(source):\(index)"] else { return (member, member.parts) }
+                if path.isEmpty { return nil }
+                return (member, try validParts(path))
+            }
+        }
+        for (source, members) in mapped.enumerated() {
+            for (member, parts) in members {
                 try check()
                 let (total, overflow) = root.bytes.addingReportingOverflow(member.size)
                 guard !overflow else { throw DriveError("The combined download is too large.") }
                 root.bytes = total
                 var parent = root
-                for name in member.parts.dropLast(member.directory ? 0 : 1) {
+                for name in parts.dropLast(member.directory ? 0 : 1) {
                     if let folder = lookup(parent, name) {
                         parent = folder
                     } else {
@@ -95,19 +130,21 @@ struct MergePlan: Sendable {
                     }
                     parent.sources.insert(source)
                     parent.bytes += member.size
+                    if !member.directory { parent.fileCount += 1 }
                 }
+                if member.directory { parent.directoryKeys.append("\(source):\(member.index)") }
             }
         }
 
-        for (source, archive) in archives.enumerated() {
-            for member in archive.members where !member.directory {
+        for (source, members) in mapped.enumerated() {
+            for (member, parts) in members where !member.directory {
                 try check()
                 var parent = root
-                for name in member.parts.dropLast() {
+                for name in parts.dropLast() {
                     guard let folder = lookup(parent, name) else { throw DriveError("Could not build the folder preview.") }
                     parent = folder
                 }
-                var name = member.parts[member.parts.count - 1]
+                var name = parts[parts.count - 1]
                 if lookup(parent, name) != nil {
                     let key = nameKey(path(parent, name))
                     var number = suffixes[key, default: 2]
@@ -133,6 +170,7 @@ struct MergePlan: Sendable {
                 let node = PreviewNode(name, path(parent, name), member: member)
                 node.sources.insert(source)
                 node.bytes = member.size
+                node.fileCount = 1
                 add(node, to: parent)
                 files[source].append(node)
             }
@@ -151,7 +189,7 @@ struct MergePlan: Sendable {
     }
 
     private static func missingPart(_ archives: [ZIPArchive]) -> String? {
-        let pattern = /(?i)^(.+[0-9]{8}T[0-9]{6}Z)-([0-9]{3,5})\.zip$/
+        let pattern = /(?i)^(.+[0-9]{8}T[0-9]{6}Z(?:-[0-9]{1,2})?)-([0-9]{3,5})\.zip$/
         var numbers: [String: Set<Int>] = [:]
         for archive in archives {
             guard let match = archive.name.wholeMatch(of: pattern), let number = Int(match.2) else { continue }
@@ -181,7 +219,7 @@ enum Extraction {
         var errors: [String] = []
         for input in inputs {
             try cancellation.check()
-            let url = input.standardizedFileURL.resolvingSymlinksInPath()
+            let url = try Downloads.finished(input.standardizedFileURL.resolvingSymlinksInPath(), cancellation, progress)
             do {
                 let info = try url.resourceValues(forKeys: keys)
                 if info.isDirectory == true {
@@ -196,8 +234,9 @@ enum Extraction {
                         try cancellation.check()
                         let info = try file.resourceValues(forKeys: keys)
                         if info.isSymbolicLink == true { entries.skipDescendants(); continue }
-                        if info.isRegularFile == true && file.pathExtension.lowercased() == "zip" {
-                            pending.insert(file.standardizedFileURL)
+                        if Downloads.partial(file) || (info.isRegularFile == true && file.pathExtension.lowercased() == "zip") {
+                            if info.isDirectory == true { entries.skipDescendants() }
+                            pending.insert(try Downloads.finished(file.standardizedFileURL, cancellation, progress))
                         }
                     }
                 } else if url.pathExtension.lowercased() == "zip" {
@@ -218,7 +257,7 @@ enum Extraction {
             try cancellation.check()
             guard seen.insert(url.path).inserted else { continue }
             progress("Reading \(url.lastPathComponent)")
-            do { archives.append(try ZIPArchive.read(url, check: cancellation.check)) }
+            do { archives.append(try ZIPArchive.read(Downloads.finished(url, cancellation, progress), check: cancellation.check)) }
             catch is CancellationError { throw CancellationError() }
             catch { errors.append("\(url.lastPathComponent) — \(error.localizedDescription)") }
         }
@@ -229,92 +268,154 @@ enum Extraction {
         return (try MergePlan.build(archives, check: cancellation.check), errors)
     }
 
-    static func destination(in parent: URL) -> URL {
-        var name = "Drive download"
+    static func destination(in parent: URL, named base: String = "Drive download") -> URL {
+        var name = base
         var next = 2
         while itemExists(parent.appendingPathComponent(name)) {
-            name = "Drive download (\(next))"
+            let suffix = " (\(next))"
+            var stem = base
+            while stem.utf8.count + suffix.utf8.count > 255 { stem.removeLast() }
+            name = stem + suffix
             next += 1
         }
         return parent.appendingPathComponent(name, isDirectory: true)
     }
 
-    private static func itemExists(_ url: URL) -> Bool {
+    static func itemExists(_ url: URL) -> Bool {
         var info = stat()
         return lstat(url.path, &info) == 0
     }
 
+    @discardableResult
     static func extract(_ plan: MergePlan, selection: PreviewNode? = nil, to target: URL, preserveDates: Bool,
-                        cancellation: OperationCancellation, progress: (String, UInt64, Int) -> Void) throws {
+                        options: OutputOptions = OutputOptions(), checkpoint: UUID? = nil,
+                        cancellation: OperationCancellation, progress: (String, UInt64, Int) -> Void) throws -> TransferRecord {
         try cancellation.check()
+        let started = Date()
         let manager = FileManager.default
-        let parent = target.deletingLastPathComponent()
-        let destinationExists = DriveError(selection == nil
-            ? "The output folder already exists. Choose a new location."
-            : "An item named “\(target.lastPathComponent)” already exists at the drop location.")
-        guard !itemExists(target) else { throw destinationExists }
-        if let space = try parent.resourceValues(forKeys: [.volumeAvailableCapacityKey]).volumeAvailableCapacity,
-           space >= 0, UInt64(space) < (selection ?? plan.root).bytes {
-            throw DriveError("There is not enough free space. Choose another drive.")
-        }
-
+        let merging = options.rule != .new
+        let parent = merging ? target : target.deletingLastPathComponent()
+        let destinationExists = DriveError("An item named “\(target.lastPathComponent)” already exists.")
+        guard !plan.root.children.isEmpty else { throw DriveError("There are no items to extract.") }
+        if merging {
+            guard !options.nested && selection == nil else { throw DriveError("Choose a new folder to unpack embedded ZIPs.") }
+            try validate(parent, directory: true)
+        } else if itemExists(target) { throw destinationExists }
         let contents = try extractionContents(plan, selection: selection, check: cancellation.check)
         let prefixLength = selection.map { $0.path.utf8.count - $0.name.utf8.count } ?? 0
-        let staging = parent.appendingPathComponent(".drive-\(UUID().uuidString)", isDirectory: true)
+        let staging = parent.appendingPathComponent(".drive-\((checkpoint ?? UUID()).uuidString)", isDirectory: true)
         func stagedURL(_ node: PreviewNode) -> URL {
             let path = String(decoding: node.path.utf8.dropFirst(prefixLength), as: UTF8.self)
             return staging.appendingPathComponent(path, isDirectory: node.folder)
         }
-        guard mkdir(staging.path, 0o700) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        let resume = checkpoint != nil && itemExists(staging)
+        let total = (selection ?? plan.root).bytes
+        if resume { try validateCheckpoint(staging, plan: plan) }
+        else {
+            if let space = freeSpace(at: parent), space < total { throw DriveError("There is not enough free space. Choose another drive.") }
+            guard mkdir(staging.path, 0o700) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        }
+        var unpacking = false
         do {
             for folder in contents.folders {
                 try cancellation.check()
-                try manager.createDirectory(at: stagedURL(folder), withIntermediateDirectories: false)
+                let url = stagedURL(folder)
+                if !resume || !itemExists(url) { try manager.createDirectory(at: url, withIntermediateDirectories: false) }
             }
-
-            var bytes: UInt64 = 0
-            var completed = 0
-            var last = ContinuousClock.now
-            progress("Preparing files…", bytes, completed)
-            for index in contents.sources {
-                try cancellation.check()
-                let archive = plan.archives[index]
-                let reader = try ZIPReader(archive.url)
-                guard try reader.catalog(check: cancellation.check) == archive else {
-                    throw DriveError("\(archive.name) changed since import. Remove it and add it again.")
-                }
-                for node in contents.files[index] {
-                    try cancellation.check()
-                    guard let member = node.member else { continue }
-                    let output = stagedURL(node)
-                    let fd = open(output.path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0o666)
-                    guard fd != -1 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
-                    let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
-                    try reader.extract(member, to: handle, check: cancellation.check) { chunk in
-                        bytes += chunk
-                        let now = ContinuousClock.now
-                        if last.duration(to: now) >= .milliseconds(80) {
-                            progress(node.path, bytes, completed)
-                            last = now
+            let meter = TransferMeter()
+            let workers = min(8, max(1, options.workers), contents.sources.count)
+            progress("Preparing files…", 0, 0)
+            withoutActuallyEscaping(progress) { report in
+                DispatchQueue.concurrentPerform(iterations: workers) { worker in
+                    do {
+                        for i in stride(from: worker, to: contents.sources.count, by: workers) {
+                            try cancellation.check()
+                            try meter.check()
+                            let index = contents.sources[i]
+                            let reader = try plan.archives[index].checked(cancellation)
+                            for node in contents.files[index] {
+                                try cancellation.check()
+                                try meter.check()
+                                guard let member = node.member else { continue }
+                                let output = stagedURL(node)
+                                var ready = false
+                                if resume && itemExists(output) {
+                                    ready = try matches(output, member, cancellation)
+                                    if !ready { try manager.removeItem(at: output) }
+                                }
+                                if ready { meter.add(node.bytes, path: node.path, report: report) }
+                                else {
+                                    let fd = open(output.path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0o666)
+                                    guard fd != -1 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+                                    let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+                                    try reader.extract(member, to: handle, check: cancellation.check) { chunk in
+                                        if options.quiet && chunk >= 32768 { Thread.sleep(forTimeInterval: 0.004) }
+                                        meter.add(chunk, path: node.path, report: report)
+                                    }
+                                    try handle.close()
+                                }
+                                if preserveDates, let date = member.date {
+                                    try manager.setAttributes([.modificationDate: date], ofItemAtPath: output.path)
+                                }
+                                meter.finishFile()
+                            }
                         }
-                    }
-                    try handle.close()
-                    if preserveDates, let date = member.date {
-                        try manager.setAttributes([.modificationDate: date], ofItemAtPath: output.path)
-                    }
-                    completed += 1
+                    } catch { meter.stop(error) }
+                }
+            }
+            try meter.check()
+            let files = contents.files.flatMap { $0 }
+            if options.readBack {
+                progress("Verifying output", total, files.count)
+                for file in files {
+                    try cancellation.check()
+                    guard try matches(stagedURL(file), file.member!, cancellation) else { throw DriveError("Damaged output \(file.path)") }
+                }
+            }
+            if options.photoDates { try restoreDates(files.map(stagedURL), token: cancellation) }
+            if options.nested {
+                unpacking = true
+                for file in files where file.ext == "zip" {
+                    try cancellation.check()
+                    let zip = stagedURL(file)
+                    let inner = try MergePlan.build([ZIPArchive.read(zip, check: cancellation.check)], check: cancellation.check)
+                    let folder = destination(in: zip.deletingLastPathComponent(), named: safeName(zip.deletingPathExtension().lastPathComponent))
+                    progress("Unpacking \(file.name)", total, files.count)
+                    var innerOptions = options
+                    innerOptions.nested = false
+                    try extract(inner, to: folder, preserveDates: preserveDates, options: innerOptions, cancellation: cancellation) { _, _, _ in }
                 }
             }
             let payload = selection.map(stagedURL) ?? staging
+            var outputs = [String: String]()
             try cancellation.publish {
-                guard renamex_np(payload.path, target.path, UInt32(RENAME_EXCL)) == 0 else {
+                if merging { outputs = try merge(plan, stage: staging, target: target, options: options, token: cancellation) }
+                else if renamex_np(payload.path, target.path, UInt32(RENAME_EXCL)) != 0 {
                     if errno == EEXIST { throw destinationExists }
                     throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
                 }
             }
-            if selection != nil { try manager.removeItem(at: staging) }
-            progress("", bytes, completed)
+            if merging || selection != nil { try manager.removeItem(at: staging) }
+            progress("", total, files.count)
+            let skipped = outputs.values.filter(\.isEmpty).count
+            let written = files.reduce(UInt64(0)) { outputs[$1.path]?.isEmpty == true ? $0 : $0 &+ $1.bytes }
+            // Stored in English and translated when shown, so history follows a language change.
+            var result = TransferRecord(target: target, summary: "\(files.count - skipped) extracted, \(skipped) skipped",
+                                        bytes: written, duration: Date().timeIntervalSince(started))
+            if selection == nil {
+                for (index, archive) in plan.archives.enumerated() {
+                    let included = Dictionary(uniqueKeysWithValues: contents.files[index].map { ($0.member!.index, $0.path) })
+                    for member in archive.members where !member.directory {
+                        let path = included[member.index] ?? ""
+                        let output = outputs[path] ?? path
+                        let state = path.isEmpty ? "Excluded" : output.isEmpty ? "Skipped" : output == member.path ? "Extracted" : "Renamed"
+                        result.rows.append([archive.url.path, member.path, target.path, output.isEmpty ? path : output, state])
+                    }
+                }
+            }
+            return result
         } catch {
+            if error is RecoveryFailure || (checkpoint != nil && cancellation.suspended && !unpacking) { throw error }
             let failure = error
             do { try manager.removeItem(at: staging) }
             catch { throw DriveError("\(failure.localizedDescription)\nCould not remove \(staging.path). \(error.localizedDescription)") }
@@ -355,5 +456,5 @@ func fileSize(_ bytes: UInt64) -> String {
 }
 
 func amount(_ count: Int, _ noun: String) -> String {
-    "\(count.formatted()) \(noun)\(count == 1 ? "" : "s")"
+    "\(count.formatted()) " + tr(noun + (count == 1 ? "" : "s"))
 }

@@ -8,6 +8,11 @@
 - **Advanced settings**, **Keyboard shortcuts** and everything under **Tools and maintenance** open on their own pages instead of in pop-up windows. So do **Reset settings**, **Release notes** and **Earlier versions**. The settings search also finds these options.
 - **Update ready** appears in the sidebar when an update has been downloaded. Select it to restart and install.
 
+### macOS
+
+- First release for Mac, on Apple silicon and Intel with macOS 14 or later. It has the same import, preview, queue and extraction tools as the Windows app.
+- Drag the app from the disk image to **Applications**. Install updates or go back to an earlier version in **Settings > Updates**.
+
 ## 1.1
 
 ### Find and complete your downloads

@@ -45,8 +45,19 @@ data = bytearray(damaged.read_bytes())
 offset = 30 + sum(struct.unpack_from("<HH", data, 26))
 data[offset] ^= 0x01
 damaged.write_bytes(data)
+with zipfile.ZipFile(root / "inside.zip", "w") as archive:
+    archive.writestr("note.txt", "nested")
+with zipfile.ZipFile(root / "takeout-20260101T100000Z-001.zip", "w") as archive:
+    archive.writestr("Takeout/Album/metadata.json", '{"title":"Summer"}')
+    archive.writestr("Takeout/Album/picture.jpg", "some bytes")
+    archive.writestr("Takeout/Album/picture.jpg.supplemental-metadata.json", '{"photoTakenTime":{"timestamp":"1234567890"}}')
+    archive.writestr("Takeout/other.jpg", "some bytes")
+    archive.write(root / "inside.zip", "Takeout/inside.zip")
+with zipfile.ZipFile(root / "merge.zip", "w") as archive:
+    archive.writestr("a.txt", "new")
+    archive.writestr("b.txt", "later")
 PY
 
 xcrun swiftc -swift-version 5 -enable-bare-slash-regex -module-cache-path "$tmp/ModuleCache" \
-    Sources/ZIP.swift Sources/Extraction.swift Tests/ExtractionChecks.swift -o "$tmp/ExtractionChecks"
+    Sources/Localization.swift Sources/ZIP.swift Sources/Extraction.swift Sources/ReviewTools.swift Sources/Output.swift Sources/Jobs.swift Tests/ExtractionChecks.swift -o "$tmp/ExtractionChecks"
 "$tmp/ExtractionChecks" "$tmp"

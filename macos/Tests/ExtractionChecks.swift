@@ -37,6 +37,7 @@ struct ExtractionChecks {
         precondition(dateParts?.year == 2010 && dateParts?.month == 1 && dateParts?.day == 2)
         precondition(Extraction.destination(in: root).lastPathComponent == "Drive download (2)")
 
+        try checkAdvanced(root, token)
         try checkPreviewExports(plan, in: root, cancellation: token)
 
         let rejected = ["Traversal.zip", "Symlink.zip"]
@@ -81,6 +82,82 @@ struct ExtractionChecks {
         let remaining = try FileManager.default.contentsOfDirectory(atPath: root.path)
         precondition(!remaining.contains { $0.hasPrefix(".drive-") })
         print("macOS extraction checks passed")
+    }
+
+    static func checkAdvanced(_ root: URL, _ token: OperationCancellation) throws {
+        let manager = FileManager.default
+        func path(_ name: String) -> URL { root.appendingPathComponent(name) }
+        func read(_ name: String) throws -> String { try String(contentsOf: path(name), encoding: .utf8) }
+        let takeout = try ZIPArchive.read(path("takeout-20260101T100000Z-001.zip"), check: token.check)
+        try takeout.verify(token)
+        let plan = try MergePlan.build([takeout], check: token.check)
+        let groups = try plan.duplicates(token)
+        precondition(groups.count == 1 && groups[0].count == 2)
+        let albums = try plan.albums(token)
+        let edited = try MergePlan.build([takeout], paths: albums, check: token.check)
+        precondition(edited.folders.contains { $0.path == "Takeout/Summer" })
+        let checked: Set<String> = ["Takeout/Summer/picture.jpg"]
+        let job = Job(name: "test", sources: [Stamp(takeout)], paths: albums, checked: checked, options: OutputOptions())
+        let restored = try JSONDecoder().decode(Job.self, from: JSONEncoder().encode(job))
+        let selection = try restored.reopen(token).selecting(restored.checked)
+        precondition(selection.fileCount == 1 && selection.leaves.first?.path == checked.first)
+        var options = OutputOptions()
+        options.nested = true
+        options.photoDates = true
+        options.readBack = true
+        let result = try Extraction.extract(edited, to: path("Output"), preserveDates: true, options: options,
+                                            cancellation: token) { _, _, _ in }
+        let date = try path("Output/Takeout/Summer/picture.jpg").resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
+        let note = try read("Output/Takeout/inside/note.txt")
+        precondition(date?.timeIntervalSince1970 == 1234567890 && note == "nested")
+        precondition(Extraction.itemExists(path("Output/Takeout/inside.zip")))
+        try result.export(path("Report.csv"))
+        let csv = try read("Report.csv")
+        precondition(csv.contains("Renamed") && csv.contains("picture.jpg"))
+        precondition(safeName("CON.txt", portable: true) == "_CON.txt")
+        precondition((try? validParts("../escape")) == nil)
+        let merge = try MergePlan.build([ZIPArchive.read(path("merge.zip"), check: token.check)], check: token.check)
+        let id = UUID()
+        let stage = ".drive-" + id.uuidString
+        let stopped = OperationCancellation()
+        do {
+            try Extraction.extract(merge, to: path("Resumed"), preserveDates: true, checkpoint: id, cancellation: stopped) { _, _, _ in
+                stopped.cancel(save: true)
+            }
+            fatalError("Canceled extraction continued")
+        } catch is CancellationError {}
+        precondition(Extraction.itemExists(path(stage)))
+        try Data("bad".utf8).write(to: path(stage + "/a.txt"))
+        try Extraction.extract(merge, to: path("Resumed"), preserveDates: true, checkpoint: id, cancellation: token) { _, _, _ in }
+        let resumed = try read("Resumed/a.txt")
+        precondition(resumed == "new")
+        try manager.createDirectory(at: path("Merge/b.txt"), withIntermediateDirectories: true)
+        try Data("old".utf8).write(to: path("Merge/a.txt"))
+        func publish(_ rule: Conflict) throws {
+            var options = OutputOptions()
+            options.rule = rule
+            try Extraction.extract(merge, to: path("Merge"), preserveDates: true, options: options, cancellation: token) { _, _, _ in }
+        }
+        do { try publish(.replace); fatalError("Expected rollback") } catch is DriveError {}
+        let previous = try read("Merge/a.txt")
+        precondition(previous == "old")
+        try manager.removeItem(at: path("Merge/b.txt"))
+        try publish(.skip)
+        try publish(.keep)
+        let kept = try read("Merge/a (2).txt")
+        let skipped = try read("Merge/a.txt")
+        precondition(kept == "new" && skipped == "old")
+        try publish(.different)
+        let different = try read("Merge/a.txt")
+        precondition(different == "new")
+        try CLI.run(["--verify", takeout.url.path])
+        try CLI.run(["--extract", path("CLI").path, "--flatten", "--deduplicate", "--read-back", "--exclude", "*.json", takeout.url.path])
+        let names = try manager.contentsOfDirectory(atPath: path("CLI").path)
+        precondition(names.count == 2 && names.contains("inside.zip"))
+        try Extraction.zip(path("CLI"), to: path("combined.zip"), token: token)
+        let single = try ZIPArchive.read(path("combined.zip"), check: token.check)
+        try single.verify(token)
+        precondition(single.fileCount == 2)
     }
 
     static func checkPreviewExports(_ plan: MergePlan, in root: URL, cancellation: OperationCancellation) throws {

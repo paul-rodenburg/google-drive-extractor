@@ -13,8 +13,12 @@ final class PreviewFilePromise: NSObject, NSFilePromiseProviderDelegate {
     private let item: PreviewNode
     private let plan: MergePlan
     private let preserveDates: Bool
+    private let checked: Set<String>
+    private let name: String
 
-    init(item: PreviewNode, plan: MergePlan, preserveDates: Bool) {
+    init(item: PreviewNode, plan: MergePlan, preserveDates: Bool, checked: Set<String> = [], name: String = "Drive download") {
+        self.name = safeName(name)
+        self.checked = checked
         self.item = item
         self.plan = plan
         self.preserveDates = preserveDates
@@ -23,7 +27,7 @@ final class PreviewFilePromise: NSObject, NSFilePromiseProviderDelegate {
     @MainActor
     func provider() -> NSFilePromiseProvider {
         let ext = (item.name as NSString).pathExtension
-        let type = item.folder ? UTType.folder : UTType(filenameExtension: ext) ?? .data
+        let type = item.folder || !checked.isEmpty ? UTType.folder : UTType(filenameExtension: ext) ?? .data
         let provider = NSFilePromiseProvider(fileType: type.identifier, delegate: self)
         // The provider's delegate is weak. Keep the export snapshot alive until the promise is released.
         provider.userInfo = self
@@ -31,7 +35,7 @@ final class PreviewFilePromise: NSObject, NSFilePromiseProviderDelegate {
     }
 
     func filePromiseProvider(_ provider: NSFilePromiseProvider, fileNameForType fileType: String) -> String {
-        item.name
+        checked.isEmpty ? item.name : name
     }
 
     func operationQueue(for provider: NSFilePromiseProvider) -> OperationQueue {
@@ -40,16 +44,13 @@ final class PreviewFilePromise: NSObject, NSFilePromiseProviderDelegate {
 
     nonisolated func filePromiseProvider(_ provider: NSFilePromiseProvider, writePromiseTo url: URL,
                                          completionHandler: @escaping (Error?) -> Void) {
-        var coordinationError: NSError?
-        var extractionError: Error?
-        NSFileCoordinator().coordinate(writingItemAt: url, options: [], error: &coordinationError) { destination in
-            do {
-                try Extraction.extract(plan, selection: item, to: destination, preserveDates: preserveDates,
-                                       cancellation: OperationCancellation(), progress: { _, _, _ in })
-            } catch {
-                extractionError = error
-            }
+        // The receiver already coordinates this write. Coordinating it again here would wait forever.
+        do {
+            try Extraction.extract(plan.selecting(checked), selection: checked.isEmpty ? item : nil, to: url, preserveDates: preserveDates,
+                                   cancellation: OperationCancellation(), progress: { _, _, _ in })
+            completionHandler(nil)
+        } catch {
+            completionHandler(error)
         }
-        completionHandler(coordinationError ?? extractionError)
     }
 }

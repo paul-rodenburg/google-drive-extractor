@@ -28,8 +28,9 @@ struct VersionNote: Identifiable {
 
 @MainActor
 final class Updates: NSObject, ObservableObject, SPUUserDriver, SPUUpdaterDelegate {
-    static let project = URL(string: "https://github.com/paul-rodenburg/google-drive-extractor")!
-    static let releases = project.appendingPathComponent("releases")
+    nonisolated static let project = URL(string: "https://github.com/paul-rodenburg/google-drive-extractor")!
+    nonisolated static let api = "https://api.github.com/repos/paul-rodenburg/google-drive-extractor/releases"
+    nonisolated static let releases = project.appendingPathComponent("releases")
 
     @Published private(set) var status = "Check GitHub Releases for a newer version."
     @Published private(set) var button = "Check for Updates"
@@ -39,14 +40,20 @@ final class Updates: NSObject, ObservableObject, SPUUserDriver, SPUUpdaterDelega
     @Published private(set) var note: VersionNote?
     @Published private(set) var supportsInstallation = false
 
+    @Published var recovery = false
     weak var settingsWindow: NSWindow?
     private var updater: SPUUpdater?
-    private var action: (() -> Void)?
-    private var cancelDownloadOrCheck: (() -> Void)?
+    private var action: (() -> Void)? { didSet { found = action != nil } }
+    @Published private(set) var found = false
+    @Published private var cancelDownloadOrCheck: (() -> Void)?
     private var expected: UInt64 = 0
     private var received: UInt64 = 0
     private var pendingInstall = false
     private var startupCheck = false
+    private var feed: String?
+
+    var cancellable: Bool { cancelDownloadOrCheck != nil }
+    func cancel() { cancelDownloadOrCheck?() }
 
     func start() {
         guard Bundle.main.object(forInfoDictionaryKey: "SUPublicEDKey") != nil else {
@@ -62,7 +69,14 @@ final class Updates: NSObject, ObservableObject, SPUUserDriver, SPUUpdaterDelega
             if automatic, !engine.sessionInProgress {
                 startupCheck = true
                 begin("Checking GitHub Releases…")
-                engine.checkForUpdatesInBackground()
+                Task {
+                    let available = await findFeed()
+                    guard available, automatic, !engine.sessionInProgress else {
+                        startupCheck = false
+                        return ready("Check for Updates", available ? "Check GitHub Releases for a newer version." : "No stable macOS releases have been published on GitHub yet.")
+                    }
+                    engine.checkForUpdatesInBackground()
+                }
             }
         } catch {
             status = error.localizedDescription
@@ -81,54 +95,35 @@ final class Updates: NSObject, ObservableObject, SPUUserDriver, SPUUpdaterDelega
     }
 
     func advance(_ workspace: Workspace) {
-        guard !working, workspace.available else { return }
+        guard !working, workspace.available, !workspace.extracting else { return }
         guard let updater else {
             checkDevelopmentBuild()
             return
         }
         guard supportsInstallation else { return }
         if let action {
-            if pendingInstall && !workspace.plan.archives.isEmpty {
-                workspace.alert("Restart to Update?", "Restarting clears the current preview.",
+            if pendingInstall && !workspace.profile.jobs.isEmpty {
+                workspace.alert("Restart to Update?", "Open jobs will be saved before restarting.",
                                 action: "Restart", parent: settingsWindow, onAction: action)
             } else {
                 action()
             }
         } else if updater.canCheckForUpdates {
-            updater.checkForUpdates()
+            begin("Checking GitHub Releases…")
+            Task {
+                guard await findFeed() else { return ready("Check for Updates", "No stable macOS releases have been published on GitHub yet.") }
+                updater.checkForUpdates()
+            }
         }
-    }
-
-    private struct GitHubRelease: Decodable {
-        struct Asset: Decodable { let name: String }
-        let tag_name: String
-        let draft: Bool
-        let prerelease: Bool
-        let body: String?
-        let assets: [Asset]
     }
 
     private func checkDevelopmentBuild() {
         begin("Checking GitHub Releases…")
         Task {
             do {
-                let url = URL(string: "https://api.github.com/repos/paul-rodenburg/google-drive-extractor/releases?per_page=100")!
-                var request = URLRequest(url: url, timeoutInterval: 20)
-                request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
-                let (data, response) = try await URLSession.shared.data(for: request)
-                guard (response as? HTTPURLResponse)?.statusCode == 200 else {
-                    throw DriveError("Could not read the public GitHub releases.")
-                }
-                let releases = try JSONDecoder().decode([GitHubRelease].self, from: data)
-                let stable = /v([0-9]+\.[0-9]+(?:\.[0-9]+)?)/
-                let versions = releases.compactMap { release -> VersionNote? in
-                    guard !release.draft, !release.prerelease, let match = release.tag_name.wholeMatch(of: stable),
-                          release.assets.contains(where: { $0.name.hasSuffix("-macOS.zip") }) else { return nil }
-                    return VersionNote(version: String(match.1), markdown: release.body ?? "")
-                }
-                if let latest = versions.max(by: { $0.version.compare($1.version, options: .numeric) == .orderedAscending }) {
-                    if latest.version.compare(VersionNote.current, options: .numeric) == .orderedDescending { note = latest }
-                    ready("Check for Updates", "Latest macOS release is \(latest.version). Install the signed app to enable in-app updates.")
+                if let latest = try await MacRelease.list().first, let build = latest.build {
+                    if MacRelease.older(MacRelease.current, build) { note = VersionNote(version: build, markdown: latest.body ?? "") }
+                    ready("Check for Updates", "Latest macOS release is \(build). Install the signed app to enable in-app updates.")
                 } else {
                     ready("Check for Updates", "No stable macOS releases have been published on GitHub yet.")
                 }
@@ -137,6 +132,16 @@ final class Updates: NSObject, ObservableObject, SPUUserDriver, SPUUpdaterDelega
             }
         }
     }
+
+    // Each macOS release carries its own feed. Windows-only releases have none, so look for the newest that does.
+    // The feed in Info.plist remains the fallback when the list cannot be read.
+    private func findFeed() async -> Bool {
+        guard let releases = try? await MacRelease.list() else { return true }
+        feed = releases.first?.feed.absoluteString
+        return feed != nil
+    }
+
+    func feedURLString(for updater: SPUUpdater) -> String? { feed }
 
     private func begin(_ message: String) {
         status = message
