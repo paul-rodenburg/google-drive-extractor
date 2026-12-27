@@ -34,8 +34,10 @@ public sealed partial class MainWindow : Window
         Sidebar.SelectionChanged += (_, _) => Navigate();
         Sidebar.ItemInvoked += (_, e) =>
         {
-            if (CompletionPage.Visibility == Visibility.Visible && ReferenceEquals(e.InvokedItemContainer, Sidebar.SelectedItem))
-                Navigate();
+            if (ReferenceEquals(e.InvokedItemContainer, UpdateTab)) UpdateClicked();
+            // Choosing Settings again leaves its Advanced settings and Keyboard shortcuts pages.
+            else if (ReferenceEquals(e.InvokedItemContainer, Sidebar.SelectedItem) &&
+                (CompletionPage.Visibility == Visibility.Visible || ReferenceEquals(e.InvokedItemContainer, SettingsTab))) Navigate();
         };
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(TitleStrip);

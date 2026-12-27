@@ -49,10 +49,23 @@ public sealed partial class MainWindow
     {
         if (!Available) return;
         if (focusMode) FocusPreview(sender, e);
+        OpenShortcuts("");
+    }
+
+    private void ShortcutsRowClicked(object sender, RoutedEventArgs e)
+    {
+        // Keep a settings search that led here.
+        string query = SettingsSearch.Text.Trim();
+        OpenShortcuts(query.Length > 0 && ShortcutList.Children.OfType<Grid>().Any(row => Matches(row, query)) ? query : "");
+    }
+
+    private void OpenShortcuts(string query)
+    {
         Sidebar.SelectedItem = SettingsTab;
-        SettingsSearch.Text = "";
-        ShortcutsCard.IsExpanded = true;
-        ShortcutsCard.StartBringIntoView();
+        ShortcutSearch.Text = query;
+        OpenSettingsPage(ShortcutsPage);
+        ShortcutsPage.ChangeView(null, 0, null, true);
+        FocusLater(ShortcutSearch);
     }
 
     private void DrawShortcuts()
@@ -98,24 +111,27 @@ public sealed partial class MainWindow
             row.Children.Add(new TextBlock { Text = key, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Right });
             ShortcutList.Children.Add(row);
         }
-        FilterShortcuts(SettingsSearch.Text.Trim());
+        FilterShortcuts();
         // The tooltip repeats the shortcut that is assigned now.
         var preview = KeyLabel("Full-screen preview");
         ToolTipService.SetToolTip(FocusButton, L("Full-screen preview") + (preview.Length > 0 ? $" ({preview})" : ""));
     }
 
-    // Returns whether the settings search should show the list.
-    private bool FilterShortcuts(string query)
+    // The action first, then its shortcut.
+    private static IEnumerable<string?> ShortcutTexts(Grid row) =>
+        row.Children.Select(part => part is TextBlock text ? text.Text : (part as Button)?.Content as string);
+
+    private static bool Matches(Grid row, string query) =>
+        ShortcutTexts(row).Any(text => text?.Contains(query, StringComparison.CurrentCultureIgnoreCase) == true);
+
+    private void SearchShortcuts(object sender, TextChangedEventArgs e) => FilterShortcuts();
+
+    private void FilterShortcuts()
     {
-        bool Contains(string? text) => text?.Contains(query, StringComparison.CurrentCultureIgnoreCase) == true;
-        bool all = query.Length == 0 || Contains(ShortcutsCard.Header?.ToString()), any = all;
+        if (ShortcutList == null) return;
+        string query = ShortcutSearch.Text.Trim();
         foreach (var row in ShortcutList.Children.OfType<Grid>())
-        {
-            bool match = all || row.Children.Any(part => Contains(part is TextBlock text ? text.Text : (part as Button)?.Content as string));
-            row.Visibility = match ? Visibility.Visible : Visibility.Collapsed;
-            any |= match;
-        }
-        return any;
+            row.Visibility = Matches(row, query) ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void Record(Button button, ShortcutAction action)

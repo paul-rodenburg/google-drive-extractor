@@ -44,16 +44,16 @@ The native macOS app supports Apple silicon and Intel Macs on macOS 14 or later.
 
 ## Windows settings
 
-Changes save automatically for your Windows account. The installed and portable editions share preferences in `%LOCALAPPDATA%\GoogleDriveExtractor\settings.json`. **Windows integration…** can store a portable edition’s profile beside the app instead.
+Changes save automatically for your Windows account. The installed and portable editions share preferences in `%LOCALAPPDATA%\GoogleDriveExtractor\settings.json`. **Windows integration** can store a portable edition’s profile beside the app instead.
 
 - **Import and preview** controls whether folder imports search subfolders. The preview can start collapsed, fully expanded, or with the first three top-level folders open. Changing the preview mode also updates the current tree.
 - **Extraction** lets you choose a default output location. **Browse** overrides it for the current job. **Reset** returns to saving beside the first ZIP. You can also keep the modification dates stored in each ZIP or use the extraction time, and open the completed folder automatically.
 - **Downloads and automation** includes opt-in monitoring of new timestamped Drive ZIPs while the app runs, Windows notifications and a per-user Explorer ZIP menu. On Windows 11 check **Show more options**. Disable the menu before moving or deleting a portable installation. Optional cleanup asks for confirmation after complete, verified new-folder extractions on local fixed drives. Review any Windows prompts before continuing.
 - **Files and performance** lets you process 1, 2, 4 or 8 ZIPs at once. Exclusion patterns match individual file and folder names during import. For example, `desktop.ini; .DS_Store; *.tmp` skips those names at any depth.
-- **Advanced settings** includes workspace restoration, queue behavior, read-back verification, sleep prevention, closing to the tray during extraction, Jump List shortcuts and automatic removal of completed jobs from the sidebar. Restoring previews requires the original ZIPs.
-- **Tools and maintenance** opens profiles and layout, folder rules, settings backups, diagnostics and Windows integration. Performance profiles control the ZIP workers and disk use. Jobs of 1 GB or more can pause on battery power. The diagnostic ZIP leaves out paths, file names and error text.
+- **Advanced settings** and **Keyboard shortcuts** open on their own pages. The settings search shows matches on both. Advanced settings includes workspace restoration, queue behavior, read-back verification, sleep prevention, closing to the tray during extraction, Jump List shortcuts and automatic removal of completed jobs from the sidebar. Restoring previews requires the original ZIPs.
+- **Tools and maintenance** has a page each for profiles and layout, watched folders, settings backups, diagnostics and Windows integration. Changes on these pages apply immediately. Performance profiles control the ZIP workers and disk use. Jobs of 1 GB or more can pause on battery power. The diagnostic ZIP leaves out paths, file names and error text.
 - **Appearance** lets you follow the Windows theme or choose light or dark mode, and sets the app language.
-- **Updates** contains manual checks, automatic updates, and **View release notes**, prereleases and earlier versions. **Getting started** opens a short tour. **GitHub** opens the project page.
+- **Updates** contains manual checks, automatic updates, and **View release notes**, prereleases and earlier versions. **Update ready** appears in the sidebar once an update has been downloaded. **Getting started** opens a short tour. **GitHub** opens the project page.
 
 ## Command line
 
@@ -115,16 +115,16 @@ Install the .NET 10 SDK. Run these commands from PowerShell in the repository ro
 ```powershell
 .\build.ps1
 dotnet run --project DriveExtractor.Tests
-dotnet run --project DriveExtractor.Tests -- --verify-release releases/1.1.0
+dotnet run --project DriveExtractor.Tests -- --verify-release releases/1.1.1
 ```
 
-The first version heading sets the release version. You can also select an existing section with `-Version 1.1`. The app displays **1.1** and Velopack uses **1.1.0**. Each successful build replaces that version's folder under `releases\`. For example, version 1.1 builds to `releases\1.1.0\`. Keep the application ID `DriveExtractor` and channel `win` unchanged. Use `-SkipInstaller` to replace the selected version's folder with only the portable ZIP.
+The first version heading sets the release version. You can also select an existing section with `-Version 1.1.1`. A version such as 1.2 is packaged as 1.2.0, but the app displays **1.2**. Each successful build replaces that version's folder under `releases\`. For example, version 1.1.1 builds to `releases\1.1.1\`. Keep the application ID `DriveExtractor` and channel `win` unchanged. Use `-SkipInstaller` to replace the selected version's folder with only the portable ZIP.
 
-Create a **public, stable GitHub release** tagged with the matching version, for example `v1.1`. Open [versions.md](versions.md) in your editor. Copy the text below the newest `##` version heading up to the next version heading and paste it into the GitHub release description. Attach these four files from the same version folder in `releases\`.
+Create a **public, stable GitHub release** tagged with the matching version, for example `1.1.1`. Open [versions.md](versions.md) in your editor. Copy the text below the newest `##` version heading up to the next version heading and paste it into the GitHub release description. Attach these four files from the same version folder in `releases\`.
 
-- `DriveExtractor-1.1.0-Setup-x64.exe` installs the app.
-- `DriveExtractor-1.1.0-Portable-x64.zip` provides the portable app.
-- `DriveExtractor-1.1.0-full.nupkg` contains the update payload.
+- `DriveExtractor-1.1.1-Setup-x64.exe` installs the app.
+- `DriveExtractor-1.1.1-Portable-x64.zip` provides the portable app.
+- `DriveExtractor-1.1.1-full.nupkg` contains the update payload.
 - `releases.win.json` identifies the package, version, checksum, and Markdown notes.
 
 Keep the generated feed and package names intact. The build does not publish to GitHub or sign the executables. The release test uses a local simulation of the GitHub API and the actual generated package. It does not install anything.

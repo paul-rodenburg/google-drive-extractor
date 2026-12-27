@@ -140,14 +140,14 @@ public sealed partial class MainWindow
         {
             [Shortcuts.Commands] = () => CommandsClicked(sender,e), ["New extraction"] = () => NewJob(sender,e), ["Google Drive…"] = () => CloudClicked(sender,e),
             ["Queue"] = () => Sidebar.SelectedItem = QueueTab, ["History"] = () => Sidebar.SelectedItem = ActivityTab,
-            ["Saved jobs"] = () => Sidebar.SelectedItem = SavedTab, ["Settings"] = () => Sidebar.SelectedItem = SettingsTab,
-            ["Profile and layout…"] = () => ProfileClicked(sender,e), ["Diagnostics and storage…"] = () => DiagnosticsClicked(sender,e),
-            ["Watch folders…"] = () => WatchClicked(sender,e), ["Back up or restore…"] = () => BackupClicked(sender,e),
-            ["Windows integration…"] = () => WindowsClicked(sender,e), ["Take a tour"] = () => Tour(sender,e),
+            ["Saved jobs"] = () => Sidebar.SelectedItem = SavedTab, ["Settings"] = OpenSettings, ["Advanced settings"] = () => AdvancedRowClicked(sender,e),
+            ["Profile and layout…"] = () => OpenTool(profileTool), ["Diagnostics and storage…"] = () => OpenTool(diagnosticsTool),
+            ["Watch folders…"] = () => WatchClicked(sender,e), ["Back up or restore…"] = () => OpenTool(backupTool),
+            ["Windows integration…"] = () => OpenTool(windowsTool), ["Take a tour"] = () => Tour(sender,e),
             [Shortcuts.Settings] = () => ShortcutsClicked(sender,e), ["Select ZIP files"] = () => ChooseZips(sender,e),
-            ["App language"] = () => { Sidebar.SelectedItem = SettingsTab; InterfacePicker.StartBringIntoView(); InterfacePicker.Focus(FocusState.Keyboard); },
-            ["Choose version…"] = () => { Sidebar.SelectedItem = SettingsTab; UpdatesCard.StartBringIntoView(); ChooseVersionClick(sender,e); },
-            ["Release notes"] = () => ReleaseNotesClick(sender,e), ["Check for updates"] = () => { Sidebar.SelectedItem = SettingsTab; UpdatesCard.StartBringIntoView(); CheckUpdatesClick(sender,e); },
+            ["App language"] = () => { OpenSettings(); InterfacePicker.StartBringIntoView(); InterfacePicker.Focus(FocusState.Keyboard); },
+            ["Choose version…"] = () => { OpenSettings(); ChooseVersionClick(sender,e); },
+            ["Release notes"] = () => ReleaseNotesClick(sender,e), ["Check for updates"] = () => { OpenSettings(); UpdatesCard.StartBringIntoView(); CheckUpdatesClick(sender,e); },
             ["Export jobs…"] = () => ExportJobs(sender,e), ["Import jobs…"] = () => ImportJobs(sender,e),
             ["Advanced tools"] = () => { AdvancedButton.IsChecked = preferences.Simple; AdvancedClicked(sender,e); }
         };

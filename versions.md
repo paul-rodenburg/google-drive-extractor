@@ -1,5 +1,13 @@
 # Google Drive Extractor
 
+## 1.1.1
+
+### Windows
+
+- Change, remove or add keyboard shortcuts in Settings. The app warns you before it moves a shortcut that another action already uses.
+- **Advanced settings**, **Keyboard shortcuts** and everything under **Tools and maintenance** open on their own pages instead of in pop-up windows. So do **Reset settings**, **Release notes** and **Earlier versions**. The settings search also finds these options.
+- **Update ready** appears in the sidebar when an update has been downloaded. Select it to restart and install.
+
 ## 1.1
 
 ### Find and complete your downloads

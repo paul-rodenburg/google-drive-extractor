@@ -47,40 +47,49 @@ public sealed partial class MainWindow
         catch (Exception ex) { await Dialog("Share",ex.Message); }
     }
 
-    private async void WindowsClicked(object sender, RoutedEventArgs e)
+    private Task DrawWindows(StackPanel page)
     {
-        try
+        // A registration that fails turns its switch back.
+        ToggleSwitch Setting(bool value, Action<bool> change)
         {
-            bool runner = WindowsRegistration.Startup, handler = WindowsRegistration.OpenWith;
-            var startup = Choice("Start minimized when I sign in", runner);
-            var zip = Choice("Offer this app in Open with for ZIP files", handler);
-            var portable = Choice("Store preferences beside the portable app",Program.PortableSettings);
-            portable.IsEnabled = updates.IsPortable;
-            string msix = Path.Combine(AppContext.BaseDirectory, "ExplorerMenu.msix");
-            bool installed = !Program.IsTest && WindowsRegistration.ModernMenu != null;
-            var modern = new Button { Content = installed ? "Remove from the Windows 11 menu" : "Add to the Windows 11 menu",
-                IsEnabled = installed || File.Exists(msix) };
-            modern.Click += async (_,_) =>
+            var toggle = Switch(value);
+            bool reverting = false;
+            toggle.Toggled += (_, _) =>
             {
-                modern.IsEnabled = false;
-                try
+                if (reverting || Program.IsTest) return;
+                ToolError.IsOpen = false;
+                try { change(toggle.IsOn); }
+                catch (Exception ex)
                 {
-                    if (installed) await WindowsRegistration.RemoveModernMenu(); else await WindowsRegistration.AddModernMenu(msix);
-                    modern.Content = L(installed ? "Removed" : "Registered");
+                    reverting = true;
+                    toggle.IsOn = !toggle.IsOn;
+                    reverting = false;
+                    ShowPreferenceError(ex.Message);
                 }
-                catch (Exception ex) { modern.Content = L("Registration failed"); ToolTipService.SetToolTip(modern, ex.Message); ShowPreferenceError(ex.Message); }
             };
-            var panel = new StackPanel { Spacing = 6, Children = { startup,zip,portable,modern,
-                new TextBlock { Text = "The Windows 11 command requires the signed Explorer package. Portable profile changes take effect after restart. Each profile keeps separate settings, jobs and history.",TextWrapping = TextWrapping.Wrap } } };
-            if (await Ask("Windows integration", panel,"Apply") != ContentDialogResult.Primary || Program.IsTest) return;
-            if (runner != startup.IsChecked) WindowsRegistration.Startup = !runner;
-            if (handler != zip.IsChecked) WindowsRegistration.OpenWith = !handler;
-            if (portable.IsEnabled && Program.PortableSettings != portable.IsChecked)
-            {
-                if (portable.IsChecked == true) File.WriteAllText(Program.PortableFlag,"1");
-                else File.Delete(Program.PortableFlag);
-            }
+            return toggle;
         }
-        catch (Exception ex) { await Dialog("Windows integration",ex.Message); }
+
+        var portable = Setting(Program.PortableSettings, value =>
+        {
+            if (value) File.WriteAllText(Program.PortableFlag,"1");
+            else File.Delete(Program.PortableFlag);
+        });
+        portable.IsEnabled = updates.IsPortable;
+        string msix = Path.Combine(AppContext.BaseDirectory, "ExplorerMenu.msix");
+        bool installed = !Program.IsTest && WindowsRegistration.ModernMenu != null;
+        var modern = Command(installed ? "Remove from the Windows 11 menu" : "Add to the Windows 11 menu", async () =>
+        {
+            if (installed) await WindowsRegistration.RemoveModernMenu(); else await WindowsRegistration.AddModernMenu(msix);
+            await DrawTool();
+        });
+        modern.IsEnabled = installed || File.Exists(msix);
+        page.Children.Add(Card(
+            Option("\uE7E8", "Start minimized when I sign in", null, Setting(WindowsRegistration.Startup, value => WindowsRegistration.Startup = value)),
+            Option("\uF012", "Offer this app in Open with for ZIP files", null, Setting(WindowsRegistration.OpenWith, value => WindowsRegistration.OpenWith = value)),
+            Option("\uE88E", "Store preferences beside the portable app",
+                "Portable profile changes take effect after restart. Each profile keeps separate settings, jobs and history.", portable),
+            Option("\uEC50", "Windows 11 menu", "The Windows 11 command requires the signed Explorer package.", modern)));
+        return Task.CompletedTask;
     }
 }

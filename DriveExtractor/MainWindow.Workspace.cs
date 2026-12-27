@@ -26,6 +26,12 @@ public sealed partial class MainWindow
     private void Navigate()
     {
         if (Sidebar.SelectedItem is not NavigationViewItem selected) return;
+        if (selected == UpdateTab)
+        {
+            // Assistive technology can select this item instead of invoking it. It has no page of its own.
+            DispatcherQueue.TryEnqueue(() => { OpenSettings(); UpdateClicked(); });
+            return;
+        }
         CompletionPage.Visibility = Visibility.Collapsed;
         bool saved = selected == SavedTab;
         bool history = selected == ActivityTab;
@@ -45,7 +51,7 @@ public sealed partial class MainWindow
             // Clicking the item also toggles its list of jobs. Keep that open when the page opens.
             DispatcherQueue.TryEnqueue(ExpandJobs);
         }
-        SettingsPage.Visibility = selected == SettingsTab ? Visibility.Visible : Visibility.Collapsed;
+        OpenSettingsPage(selected == SettingsTab ? SettingsPage : null);
         Workspace.Visibility = selected == ExtractTab || selected.Tag is Collection ? Visibility.Visible : Visibility.Collapsed;
         if (selected.Tag is Collection group) SelectGroup(group);
         else if (selected == ExtractTab)

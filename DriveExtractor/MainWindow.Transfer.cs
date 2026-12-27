@@ -276,7 +276,8 @@ public sealed partial class MainWindow
         if (closeOnCancel) return;
         if (ReferenceEquals(origin, Sidebar.SelectedItem))
         {
-            Workspace.Visibility = ActivityPage.Visibility = QueuePage.Visibility = SettingsPage.Visibility = Visibility.Collapsed;
+            Workspace.Visibility = ActivityPage.Visibility = QueuePage.Visibility = Visibility.Collapsed;
+            OpenSettingsPage(null);
             CompletionPage.Visibility = Visibility.Visible;
         }
         else
@@ -290,7 +291,8 @@ public sealed partial class MainWindow
     private void ViewResults(object sender, RoutedEventArgs e)
     {
         ResultNotice.IsOpen = false;
-        Workspace.Visibility = ActivityPage.Visibility = QueuePage.Visibility = SettingsPage.Visibility = Visibility.Collapsed;
+        Workspace.Visibility = ActivityPage.Visibility = QueuePage.Visibility = Visibility.Collapsed;
+        OpenSettingsPage(null);
         CompletionPage.Visibility = Visibility.Visible;
     }
 

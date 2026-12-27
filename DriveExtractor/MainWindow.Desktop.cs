@@ -97,45 +97,45 @@ public sealed partial class MainWindow
 
     private readonly Dictionary<ToggleSwitch, Func<Preferences, bool>> extraSwitches = [];
     private ComboBox cleanupChoice = null!;
+    private Slider sidebarWidth = null!;
 
     private void InitializeExtraSettings()
     {
-        void Toggle(string title, Func<Preferences, bool> getter, Func<bool, Preferences> change)
+        Grid Toggle(string glyph, string title, string? description, Func<Preferences, bool> getter, Func<bool, Preferences> change)
         {
-            var control = new ToggleSwitch { Header = L(title), IsOn = getter(preferences) };
-            AutomationProperties.SetName(control, L(title));
-            control.Toggled += (_, _) => { if (!syncingSettings) SavePreferences(change(control.IsOn)); };
+            var control = Switch(getter(preferences), value => { if (!syncingSettings) SavePreferences(change(value)); });
             extraSwitches.Add(control, getter);
-            ExtraSettings.Children.Add(control);
+            return Option(glyph, title, description, control);
         }
-        Toggle("Restore open jobs on startup", p => p.RestoreJobs, v => preferences with { RestoreJobs = v });
-        Toggle("Verify written files before publishing", p => p.VerifyOutput, v => preferences with { VerifyOutput = v });
-        Toggle("Continue the queue after errors", p => p.ContinueOnError, v => preferences with { ContinueOnError = v });
-        Toggle("Prevent sleep during extraction", p => p.PreventSleep, v => preferences with { PreventSleep = v });
-        Toggle("Close to the system tray during extraction", p => p.Tray, v => preferences with { Tray = v });
-        Toggle("Show recent jobs on the taskbar Jump List", p => p.JumpList, v => preferences with { JumpList = v });
-        cleanupChoice = new ComboBox { Header = "Remove completed jobs from sidebar", ItemsSource = new[] { "Never", "After 1 hour", "After 1 day", "After 7 days" },
-            SelectedIndex = Array.IndexOf(new[] { 0, 1, 24, 168 }, preferences.CleanupHours) };
-        cleanupChoice.SelectionChanged += (_, _) =>
-        {
-            if (!syncingSettings && cleanupChoice.SelectedIndex >= 0)
-                SavePreferences(preferences with { CleanupHours = new[] { 0, 1, 24, 168 }[cleanupChoice.SelectedIndex] });
-        };
-        ExtraSettings.Children.Add(cleanupChoice);
-        var width = new Slider { Header = "Sidebar width", Minimum = 220, Maximum = 320, Value = Sidebar.OpenPaneLength };
-        width.ValueChanged += (_, _) => Sidebar.OpenPaneLength = width.Value;
-        ExtraSettings.Children.Add(width);
+        cleanupChoice = Combo(["Never", "After 1 hour", "After 1 day", "After 7 days"], Array.IndexOf(new[] { 0, 1, 24, 168 }, preferences.CleanupHours),
+            index => { if (!syncingSettings) SavePreferences(preferences with { CleanupHours = new[] { 0, 1, 24, 168 }[index] }); });
+        sidebarWidth = new Slider { Minimum = 220, Maximum = 320, Value = Sidebar.OpenPaneLength, Width = 174 };
+        sidebarWidth.ValueChanged += (_, _) => Sidebar.OpenPaneLength = sidebarWidth.Value;
+
+        var queue = Group("Startup and queue");
+        queue.Margin = new Thickness(0, 0, 0, 10);
+        ExtraSettings.Children.Add(queue);
+        ExtraSettings.Children.Add(Card(
+            Toggle("\uE7E8", "Restore open jobs on startup", "Reopen your previews and edits. The original ZIPs must still be available.", p => p.RestoreJobs, v => preferences with { RestoreJobs = v }),
+            Toggle("\uE73E", "Verify written files before publishing", null, p => p.VerifyOutput, v => preferences with { VerifyOutput = v }),
+            Toggle("\uE893", "Continue the queue after errors", null, p => p.ContinueOnError, v => preferences with { ContinueOnError = v }),
+            Toggle("\uE708", "Prevent sleep during extraction", null, p => p.PreventSleep, v => preferences with { PreventSleep = v }),
+            Option("\uE894", "Remove completed jobs from sidebar", "They stay available in History.", cleanupChoice)));
+        ExtraSettings.Children.Add(Group("Taskbar and sidebar"));
+        ExtraSettings.Children.Add(Card(
+            Toggle("\uE8A0", "Close to the system tray during extraction", null, p => p.Tray, v => preferences with { Tray = v }),
+            Toggle("\uE718", "Show recent jobs on the taskbar Jump List", null, p => p.JumpList, v => preferences with { JumpList = v }),
+            Option("\uE90C", "Sidebar width", null, sidebarWidth)));
     }
 
-    private async void ResetSettings(object sender, RoutedEventArgs e)
+    private void ResetSettings(object sender, RoutedEventArgs e) => OpenTool(resetTool);
+
+    // The index follows resetScopes.
+    private async Task ResetPreferences(int scope)
     {
-        var scope = new ComboBox { ItemsSource = new[] { "All preferences", "Import and preview", "Extraction", "Appearance", "Advanced settings", "Keyboard shortcuts" }, SelectedIndex = 0 };
-        if (await Ask("Reset preferences", new StackPanel { Spacing = 8, Children = { scope, new TextBlock
-        {
-            Text = "Jobs, history, Explorer integration and update preferences are kept.", TextWrapping = TextWrapping.Wrap
-        }}}, "Reset") != ContentDialogResult.Primary) return;
+        if (!await Dialog("Reset preferences", resetScopes[scope].Name + "\nJobs, history, Explorer integration and update preferences are kept.", "Reset")) return;
         var p = preferences;
-        SavePreferences(scope.SelectedIndex switch
+        SavePreferences(scope switch
         {
             1 => p with { IncludeSubfolders = true, Preview = PreviewMode.Automatic, Exclusions = "", GroupDownloads = true },
             2 => p with { OutputDirectory = null, PreserveDates = true, OpenWhenDone = false, Workers = 1, VerifyOutput = false },
@@ -146,7 +146,7 @@ public sealed partial class MainWindow
             _ => Preferences.Fresh with { IntroSeen = true, Beta = p.Beta }
         });
         RefreshPreferences();
-        if (scope.SelectedIndex is 0 or 3 or 4) { Sidebar.OpenPaneLength = 248; ZipWidth.Width = new GridLength(30, GridUnitType.Star); }
+        if (scope is 0 or 3 or 4) { sidebarWidth.Value = Sidebar.OpenPaneLength = 248; ZipWidth.Width = new GridLength(30, GridUnitType.Star); }
         TranslatePage();
     }
 
@@ -160,39 +160,62 @@ public sealed partial class MainWindow
             foreach (var child in Elements(content)) yield return child;
     }
 
-    private void SearchSettings(object sender, TextChangedEventArgs e)
+    private static string? SettingLabel(FrameworkElement item) => item switch
+    {
+        TextBlock text => text.Text,
+        ToggleSwitch toggle => toggle.Header?.ToString(),
+        ComboBox combo => combo.Header?.ToString(),
+        Slider slider => slider.Header?.ToString(),
+        TextBox box => box.Header?.ToString(),
+        Button button => button.Content as string,
+        _ => null
+    };
+
+    private void SearchSettings(object sender, TextChangedEventArgs e) => FilterSettings();
+
+    private void FilterSettings()
     {
         if (SettingsStack == null) return;
         string query = SettingsSearch.Text.Trim();
-        if (query.Length > 0) Advanced.IsExpanded = true;
+        bool Contains(string? text) => text?.Contains(query, StringComparison.CurrentCultureIgnoreCase) == true;
+        // A row that opens another page lists the matches on that page.
+        bool Row(Button row, TextBlock hint, string title, string description, IEnumerable<string?> labels)
+        {
+            var found = query.Length == 0 ? [] : labels.Where(Contains).Distinct().Take(3).ToArray();
+            hint.Text = found.Length > 0 ? string.Join(" · ", found) : L(description);
+            bool match = found.Length > 0 || Contains(L(title));
+            row.Visibility = match ? Visibility.Visible : Visibility.Collapsed;
+            return match;
+        }
         bool all = true;
         foreach (var child in SettingsStack.Children.Skip(3))
         {
             if (child is InfoBar) continue;
-            if (child == ShortcutsCard)
+            if (child == MoreSettings)
             {
-                bool found = FilterShortcuts(query);
-                if (query.Length > 0 && found) ShortcutsCard.IsExpanded = true;
-                child.Visibility = found ? Visibility.Visible : Visibility.Collapsed;
+                bool advanced = Row(AdvancedRow, AdvancedHint, "Advanced settings", "Startup, queue, downloads, the taskbar and performance.",
+                    Elements(AdvancedStack).OfType<StackPanel>().Where(option => option.Tag is "Option").Select(option => (option.Children[0] as TextBlock)?.Text));
+                bool shortcuts = Row(ShortcutsRow, ShortcutsHint, "Keyboard shortcuts", "View and change the keyboard shortcuts.",
+                    ShortcutList.Children.OfType<Grid>().Where(row => ShortcutTexts(row).Any(Contains)).Select(row => ShortcutTexts(row).First()));
+                MoreDivider.Visibility = advanced && shortcuts ? Visibility.Visible : Visibility.Collapsed;
+                child.Visibility = advanced || shortcuts ? Visibility.Visible : Visibility.Collapsed;
                 continue;
             }
-            bool Contains(string? text) => text?.Contains(query, StringComparison.OrdinalIgnoreCase) == true;
-            if (child is TextBlock heading) all = Contains(heading.Text);
-            bool match = query.Length == 0 || all || child == Advanced || Elements(child).Any(item => Contains(item switch
+            if (child == ToolCard)
             {
-                TextBlock text => text.Text,
-                ToggleSwitch toggle => toggle.Header?.ToString(),
-                ComboBox combo => combo.Header?.ToString(),
-                Button button => button.Content?.ToString(),
-                _ => null
-            }));
-            child.Visibility = match ? Visibility.Visible : Visibility.Collapsed;
-        }
-        foreach (var item in ExtraSettings.Children.OfType<FrameworkElement>())
-        {
-            var label = item switch { ToggleSwitch sw => sw.Header, Slider sl => sl.Header, ComboBox cb => cb.Header, _ => null };
-            item.Visibility = query.Length == 0 || label?.ToString()?.Contains(query, StringComparison.OrdinalIgnoreCase) == true
-                ? Visibility.Visible : Visibility.Collapsed;
+                bool shown = false;
+                foreach (var item in toolRows)
+                {
+                    bool match = Row(item.Button, item.Hint, item.Tool.Title, item.Tool.Description, item.Tool.Options.Select(L)) || all;
+                    if (match) item.Button.Visibility = Visibility.Visible;
+                    if (item.Divider != null) item.Divider.Visibility = match && shown ? Visibility.Visible : Visibility.Collapsed;
+                    shown |= match;
+                }
+                child.Visibility = shown ? Visibility.Visible : Visibility.Collapsed;
+                continue;
+            }
+            if (child is TextBlock heading) all = Contains(heading.Text);
+            child.Visibility = all || Elements(child).Any(item => Contains(SettingLabel(item))) ? Visibility.Visible : Visibility.Collapsed;
         }
     }
 

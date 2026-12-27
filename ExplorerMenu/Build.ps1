@@ -1,6 +1,6 @@
 param(
     [Parameter(Mandatory)][string]$Destination,
-    [ValidatePattern('^\d+\.\d+\.\d+$')][string]$Version = '1.1.0',
+    [ValidatePattern('^\d+\.\d+\.\d+$')][string]$Version = '1.1.1',
     [string]$Certificate = $env:DRIVE_SIGN_SHA1
 )
 $ErrorActionPreference = 'Stop'
