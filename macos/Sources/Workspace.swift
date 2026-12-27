@@ -14,36 +14,168 @@ enum AppTheme: String, CaseIterable, Identifiable {
 
 @MainActor
 final class Workspace: ObservableObject {
-    @Published private(set) var plan = MergePlan.empty
-    @Published private(set) var destination: URL?
-    @Published private(set) var activity: String?
-    @Published private(set) var status = ""
-    @Published private(set) var portion: Double?
-    @Published private(set) var count = ""
-    @Published private(set) var canCancel = false
+    enum Page: Hashable { case start, queue, saved, history, results, job(UUID) }
+    enum Sheet: Identifiable {
+        case exclusions, options, commands, filters, sort, thumbnails, viewer, duplicates, watch, drive, summary, report, sizes, lines, tour, diagnostics
+        var id: String { String(describing: self) }
+    }
+    @Published var profile = Profile() { didSet { persistSoon() } }
+    @Published var page = Page.start
+    @Published var sheet: Sheet?
+    @Published var previewItems = [PreviewNode]()
+    @Published var duplicateGroups = [[String]]()
+    @Published var plans = [UUID: MergePlan]() { didSet { statsCache = [:]; attentionCache = [:] } }
     @Published var previewRevision = 0
     @Published var expandAvailable = false
     @Published var allExpanded = false
     @Published var expandRequest = 0
     @Published var notesOpen = false
-
+    @Published var activity: String?
+    @Published var status = ""
+    @Published var portion: Double?
+    @Published var count = ""
+    @Published var canCancel = false
+    @Published var paused = false
+    @Published var transfer: OperationCancellation?
+    @Published var stopping = false
+    @Published var running = Set<UUID>()
+    // Every job in the current extraction, including the ones that have not started.
+    @Published var locked = Set<UUID>()
+    @Published var notices = [Notice]()
+    @Published var results: TransferResult?
+    @Published var reveal: String?
+    @Published var renaming: PreviewNode?
+    @Published var updateAvailable = false
+    let progress = TransferProgress()
+    var summary: (id: UUID, proceed: Bool)?
+    var report = [TransferRecord]()
+    var lines = (title: "", rows: [String](), note: "")
+    var statsCache = [UUID: (filter: ReviewFilter, checked: Set<String>, stats: SelectionStats)]()
+    var attentionCache = [UUID: [String]]()
+    var appCommand: ((Tool) -> Void)?
+    @Published var undoPaths = [UUID: [[String: String]]]()
+    @Published var afterQueue = ""
+    @Published var searchFocus = false
+    @Published var advanced = UserDefaults.standard.bool(forKey: "advanced") {
+        didSet { UserDefaults.standard.set(advanced, forKey: "advanced") }
+    }
+    @Published var language = UserDefaults.standard.string(forKey: "language") ?? "en" {
+        didSet { UserDefaults.standard.set(language, forKey: "language"); previewRevision += 1 }
+    }
     @AppStorage("includeSubfolders") var includeSubfolders = true
     @AppStorage("previewMode") var previewMode = PreviewMode.automatic
     @AppStorage("outputFolder") private(set) var defaultFolder = ""
     @AppStorage("preserveDates") var preserveDates = true
     @AppStorage("openWhenDone") var openWhenDone = false
     @AppStorage("theme") var theme = AppTheme.system
+    @AppStorage("group") var group = true
+    @AppStorage("exclude") var exclude = ""
+    @AppStorage("restore") var restore = true
+    @AppStorage("workers") var workers = 2
+    @AppStorage("parallel") var parallel = 1
+    @AppStorage("performance") var performance = "Balanced"
+    @AppStorage("readBack") var readBack = false
+    @AppStorage("keepAwake") var keepAwake = false
+    @AppStorage("continueQueue") var continueQueue = false
+    @AppStorage("waitDrives") var waitDrives = true
+    @AppStorage("battery") var battery = false
+    @AppStorage("photoDates") var photoDates = false
+    @AppStorage("cleanupHours") var cleanupHours = 0
+    @AppStorage("notify") var notify = false
+    @AppStorage("trash") var trash = false
+    @AppStorage("watchDownloads") var watchDownloads = false
 
     weak var window: NSWindow?
     var operationEnded: (() -> Void)?
-    private var cancellation: OperationCancellation?
-    private var outputOverride: URL?
-    private var pendingImports: [URL] = []
-    private var panelOpen = false
-    private(set) var closing = false
-
+    var preferencesChanged: (() -> Void)?
+    var settings: (() -> Void)?
+    var cancellation: OperationCancellation?
+    var initialized = false
+    var pendingImports: [URL] = []
+    var panelOpen = false
+    var closing = false
+    var saveTask: Task<Void, Never>?
+    var automation: Timer?
+    var downloadBaseline: Set<String>?
+    var pendingRule: WatchRule?
+    var batchID = UUID().uuidString
+    var notificationTask: Task<Void, Never>?
     var busy: Bool { cancellation != nil }
+    var extracting: Bool { transfer != nil }
+    var working: Bool { busy || extracting }
     var available: Bool { !busy && !panelOpen && !closing }
+    var editable: Bool { available && activeID.map { !locked.contains($0) } == true }
+    var activeID: UUID? { if case let .job(id) = page { return id }; return nil }
+    var plan: MergePlan { activeID.flatMap { plans[$0] } ?? .empty }
+    var job: Job {
+        get { profile.jobs.first { $0.id == activeID } ?? Job(name: "", sources: [], options: OutputOptions()) }
+        set {
+            guard let index = profile.jobs.firstIndex(where: { $0.id == newValue.id }) else { return }
+            var value = newValue
+            let old = profile.jobs[index]
+            if old.options != value.options || old.checked != value.checked || old.paths != value.paths {
+                value.completed = nil
+                value.finished = nil
+                value.error = nil
+            }
+            profile.jobs[index] = value
+        }
+    }
+    func isSaved(_ job: Job) -> Bool { job.checkpoint != nil && !locked.contains(job.id) }
+    func isPending(_ job: Job) -> Bool {
+        job.completed == nil && job.checkpoint == nil && !locked.contains(job.id) && plans[job.id]?.root.children.isEmpty != true
+    }
+    var pending: [Job] { profile.jobs.filter { isPending($0) && $0.schedule == nil }.sorted { $0.priority > $1.priority } }
+
+    func attention(_ id: UUID) -> [String] {
+        if let cached = attentionCache[id] { return cached }
+        guard let plan = plans[id] else { return [] }
+        let found = plan.archives.flatMap(\.warnings) + [plan.gap].compactMap { $0 }
+        attentionCache[id] = found
+        return found
+    }
+
+    func state(_ job: Job) -> JobState {
+        if running.contains(job.id) { return paused ? .paused : .extracting }
+        if locked.contains(job.id) { return .waiting }
+        if job.checkpoint != nil { return .saved }
+        if job.completed != nil { return .extracted }
+        if job.error != nil { return .failed }
+        if plans[job.id]?.root.children.isEmpty == true { return .empty }
+        if job.schedule != nil { return .scheduled }
+        return attention(job.id).isEmpty ? .queued : .attention
+    }
+
+    func stats(_ job: Job) -> SelectionStats {
+        if let cached = statsCache[job.id], cached.filter == job.filter, cached.checked == job.checked { return cached.stats }
+        var result = SelectionStats()
+        guard let plan = plans[job.id] else {
+            result.bytes = job.sources.reduce(0) { $0 &+ $1.size }
+            return result
+        }
+        for item in plan.leaves {
+            result.total += 1
+            result.longest = max(result.longest, item.path.utf8.count)
+            let checked = job.checked.contains(item.path)
+            if checked { result.checked += 1; result.bytes += item.bytes }
+            if job.filter.matches(item) {
+                result.matching += 1
+                if checked { result.matchingChecked += 1 }
+            }
+        }
+        statsCache[job.id] = (job.filter, job.checked, result)
+        return result
+    }
+
+    func planned(_ job: Job) -> UInt64 {
+        if job.checked.isEmpty, let plan = plans[job.id] { return plan.root.bytes }
+        return stats(job).bytes
+    }
+
+    var destination: URL? {
+        guard let first = plan.archives.first else { return nil }
+        return try? job.options.target(first)
+    }
 
     func applyTheme() {
         switch theme {
@@ -60,7 +192,7 @@ final class Workspace: ObservableObject {
         panel.canChooseFiles = !folders
         panel.allowsMultipleSelection = !folders
         panel.canCreateDirectories = folders
-        panel.prompt = label
+        panel.prompt = tr(label)
         if !folders { panel.allowedContentTypes = [.zip] }
         panel.directoryURL = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
         panelOpen = true
@@ -80,94 +212,16 @@ final class Workspace: ObservableObject {
         pick(folders: true, label: asDefault ? "Set Default Location" : "Choose Location") { [weak self] urls in
             guard let self, let folder = urls.first else { return }
             if asDefault { self.defaultFolder = folder.path }
-            else { self.outputOverride = folder }
-            self.updateDestination()
+            if self.editable { self.job.options.parent = folder }
         }
     }
 
     func resetDefault() {
         defaultFolder = ""
-        updateDestination()
+        if editable { job.options.parent = nil }
     }
 
-    func updateDestination() {
-        guard let first = plan.archives.first else { destination = nil; return }
-        let configured = defaultFolder.isEmpty ? nil : URL(fileURLWithPath: defaultFolder, isDirectory: true)
-        destination = Extraction.destination(in: outputOverride ?? configured ?? first.url.deletingLastPathComponent())
-    }
-
-    func importURLs(_ urls: [URL]) {
-        guard !closing, !urls.isEmpty else { return }
-        pendingImports.append(contentsOf: urls)
-        drainImports()
-    }
-
-    private func drainImports() {
-        guard available, !pendingImports.isEmpty else { return }
-        let paths = pendingImports
-        pendingImports.removeAll()
-        let existing = plan.archives
-        let recursive = includeSubfolders
-        run("Building Preview", initial: "Checking ZIP files…", failure: "Could Not Build Preview") { token, report in
-            try Extraction.scan(paths, existing: existing, recursive: recursive, cancellation: token) { path in
-                report(path, nil, "")
-            }
-        } success: { [weak self] result in
-            guard let self else { return }
-            self.display(result.0)
-            if !result.1.isEmpty {
-                self.alert("Some Items Could Not Be Added", result.1.joined(separator: "\n\n"))
-            }
-        }
-    }
-
-    func remove(_ archive: ZIPArchive) {
-        guard available else { return }
-        let archives = plan.archives.filter { $0.url != archive.url }
-        run("Updating Preview", initial: "Updating the merged tree…", failure: "Could Not Build Preview") { token, _ in
-            try MergePlan.build(archives, check: token.check)
-        } success: { [weak self] in self?.display($0) }
-    }
-
-    func cancelMerge() {
-        guard available else { return }
-        display(.empty)
-    }
-
-    private func display(_ next: MergePlan) {
-        plan = next
-        if next.archives.isEmpty { outputOverride = nil }
-        previewRevision += 1
-        updateDestination()
-    }
-
-    func extract() {
-        guard available, let target = destination, !plan.archives.isEmpty else { return }
-        let plan = self.plan
-        let preserve = preserveDates
-        run("Extracting Files", initial: "Preparing folders…", failure: "Extraction Stopped") { token, report in
-            try Extraction.extract(plan, to: target, preserveDates: preserve, cancellation: token) { path, bytes, completed in
-                let fraction = plan.root.bytes == 0 ? 1 : Double(bytes) / Double(plan.root.bytes)
-                report(path, fraction, "\(completed.formatted()) of \(plan.fileCount.formatted()) files · \(fileSize(bytes))")
-            }
-        } success: { [weak self] _ in
-            guard let self else { return }
-            self.updateDestination()
-            if self.openWhenDone { self.openFolder(target) }
-            else {
-                self.alert("Extraction Complete", "\(amount(plan.fileCount, "file")) saved to\n\(target.path)",
-                           action: "Open Folder") { self.openFolder(target) }
-            }
-        }
-    }
-
-    private func openFolder(_ url: URL) {
-        if !NSWorkspace.shared.open(url) {
-            alert("Extraction Complete", "Could not open the folder. Your files are saved in\n\(url.path)")
-        }
-    }
-
-    private func run<Value: Sendable>(_ title: String, initial: String, failure: String,
+    func run<Value: Sendable>(_ title: String, initial: String, failure: String,
                                      work: @escaping @Sendable (OperationCancellation, @Sendable (String, Double?, String) -> Void) throws -> Value,
                                      success: @escaping (Value) -> Void) {
         let token = OperationCancellation()
@@ -199,7 +253,7 @@ final class Workspace: ObservableObject {
                 if !(error is CancellationError) {
                     closing = false
                     alert(failure, error.localizedDescription)
-                    if title == "Extracting Files" { updateDestination() }
+
                 }
             }
             operationEnded?()
@@ -207,11 +261,17 @@ final class Workspace: ObservableObject {
         }
     }
 
-    func cancel(closing: Bool = false) {
-        if closing { self.closing = true }
+    func cancel() {
         cancellation?.cancel()
         canCancel = false
         if busy { activity = "Canceling…" }
+    }
+
+    // Closing keeps the extracted files of unfinished jobs so they can be resumed.
+    func close() {
+        closing = true
+        cancel()
+        if extracting { saveForLater() }
     }
 
     func didClose() { closing = false }
@@ -219,22 +279,22 @@ final class Workspace: ObservableObject {
     func alert(_ title: String, _ message: String, action: String? = nil, parent: NSWindow? = nil,
                onAction: (() -> Void)? = nil) {
         let alert = NSAlert()
-        alert.messageText = title
+        alert.messageText = tr(title)
         if message.count > 650 {
             let scroll = NSTextView.scrollableTextView()
             scroll.frame.size = NSSize(width: 440, height: 190)
             if let text = scroll.documentView as? NSTextView {
-                text.string = message
+                text.string = trm(message)
                 text.isEditable = false
                 text.font = NSFont.systemFont(ofSize: NSFont.systemFontSize)
                 text.textContainerInset = NSSize(width: 4, height: 8)
             }
             alert.accessoryView = scroll
         } else {
-            alert.informativeText = message
+            alert.informativeText = trm(message)
         }
-        if let action { alert.addButton(withTitle: action) }
-        let close = alert.addButton(withTitle: "Close")
+        if let action { alert.addButton(withTitle: tr(action)) }
+        let close = alert.addButton(withTitle: tr(action == nil ? "Close" : "Cancel"))
         if action != nil { close.keyEquivalent = "\u{1b}" }
         panelOpen = true
         let complete: (NSApplication.ModalResponse) -> Void = { [weak self] response in
@@ -243,22 +303,24 @@ final class Workspace: ObservableObject {
             self?.drainImports()
         }
         if let window = parent ?? window, window.isVisible {
-            alert.beginSheetModal(for: window, completionHandler: complete)
+            alert.beginSheetModal(for: window.attachedSheet ?? window, completionHandler: complete)
         } else {
             complete(alert.runModal())
         }
     }
 
+    func show(_ notice: Notice, seconds: Double? = nil) {
+        notices.removeAll { $0.id == notice.id }
+        notices.append(notice)
+        guard let seconds else { return }
+        Task {
+            try? await Task.sleep(for: .seconds(seconds))
+            notices.removeAll { $0.id == notice.id }
+        }
+    }
+
     func help() {
         guard available else { return }
-        alert("How It Works", """
-        1. Add all ZIPs from one Google Drive download. Settings controls whether folder imports search subfolders.
-
-        2. Expand folders to check the merged paths. Hover over an item to see its source ZIPs. Double-click a file for details. Remove ZIPs that belong to a different download.
-
-        3. Drag files or folders from the preview to Finder, or choose a location and click Extract All to save the whole batch. Duplicate names get a number, as shown in the preview.
-
-        The app restores paths stored in the ZIPs. Check that you have every part, including the last one.
-        """)
+        sheet = .tour
     }
 }

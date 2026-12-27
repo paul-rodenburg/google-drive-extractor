@@ -1,6 +1,6 @@
 # Google Drive Extractor
 
-Combine split Google Drive ZIP downloads in a native Windows app. Add ZIPs or a folder, check the merged preview, then extract into a new or existing directory.
+Combine split Google Drive ZIP downloads in native Windows and macOS apps. Add ZIPs or a folder, check the merged preview, then extract into a new or existing directory.
 
 The app is available in English, Dutch, German, French, Spanish, Portuguese, Indonesian, Simplified Chinese, Hindi, Bengali, Arabic and Urdu. Arabic and Urdu use a right-to-left layout. Choose a language in **Settings → Appearance → App language**. New profiles start in a simplified view. Select **Advanced tools** above the preview to show filters, the ZIP list and the **Tools** menu.
 
@@ -40,7 +40,7 @@ History keeps 12 recent ZIP collections and 25 extraction reports under `%LOCALA
 
 ## macOS
 
-The native macOS app supports Apple silicon and Intel Macs on macOS 14 or later. See the [macOS build and release guide](macos/README.md) for running a local build and publishing signed Sparkle updates through GitHub Releases.
+The [native Mac app](macos/README.md) runs on Apple silicon and Intel Macs with macOS 14 or later. On macOS 26 and 27 it uses Liquid Glass controls. Use Finder for drag-out extraction and Services, the Dock or menu bar for queue controls, and ⌘⇧P for commands. The [Mac guide](macos/README.md) covers shortcuts, automation, the command line, and publishing signed Sparkle updates alongside Windows releases.
 
 ## Windows settings
 

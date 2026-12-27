@@ -10,10 +10,11 @@ sparkle="$workspace/sparkle"
 app_name="Google Drive Extractor.app"
 minimum_os=14.0
 version=""
+tag=""
 release=false
 
 usage() {
-    echo "Usage: $0 [--version X.Y[.Z]] [--release]"
+    echo "Usage: $0 [--version X.Y[.Z]] [--release [--tag GITHUB_TAG]]"
     exit 2
 }
 
@@ -21,6 +22,7 @@ while [[ $# -gt 0 ]]; do
     case "$1" in
         --version) [[ $# -ge 2 ]] || usage; version="$2"; shift ;;
         --release) release=true ;;
+        --tag) [[ $# -ge 2 ]] || usage; tag="$2"; shift ;;
         *) usage ;;
     esac
     shift
@@ -45,17 +47,6 @@ notes="$(awk -v version="$version" '
 build_version="$version"
 if [[ ! "$version" =~ \.[0-9]+\.[0-9]+$ ]]; then build_version="$version.0"; fi
 
-if "$release"; then
-    : "${MACOS_SIGN_IDENTITY:?Set MACOS_SIGN_IDENTITY to the Developer ID Application identity}"
-    : "${MACOS_NOTARY_PROFILE:?Set MACOS_NOTARY_PROFILE to the notarytool Keychain profile}"
-    : "${SPARKLE_PUBLIC_KEY:?Set SPARKLE_PUBLIC_KEY to the public key from generate_keys}"
-    if [[ ! "$MACOS_SIGN_IDENTITY" == "Developer ID Application: "* ||
-          ! "$SPARKLE_PUBLIC_KEY" =~ ^[A-Za-z0-9+/]{43}=$ ]]; then
-        echo "Use a Developer ID Application identity and a base64 Sparkle public key." >&2
-        exit 1
-    fi
-fi
-
 mkdir -p "$workspace"
 if [[ ! -x "$sparkle/bin/sign_update" || ! -f "$sparkle/.version" || "$(cat "$sparkle/.version")" != "$sparkle_version" ]]; then
     download="$(mktemp -d "$workspace/sparkle.XXXXXX")"
@@ -70,12 +61,34 @@ if [[ ! -x "$sparkle/bin/sign_update" || ! -f "$sparkle/.version" || "$(cat "$sp
     mv "$download/payload" "$sparkle"
 fi
 
+if "$release"; then
+    tag="${tag:-$build_version}"
+    [[ "$tag" =~ ^[A-Za-z0-9._-]+$ ]] || usage
+    # The test script signs with a temporary key file. Releases use the key in the Keychain.
+    key=()
+    if [[ -n "${SPARKLE_KEY_FILE:-}" ]]; then key=(--ed-key-file "$SPARKLE_KEY_FILE")
+    else
+        SPARKLE_PUBLIC_KEY="$("$sparkle/bin/generate_keys" -p)" || {
+            echo "Create the update key once with: $sparkle/bin/generate_keys" >&2
+            exit 1
+        }
+    fi
+    [[ "${SPARKLE_PUBLIC_KEY:-}" =~ ^[A-Za-z0-9+/]{43}=$ ]] || { echo "Invalid Sparkle public key." >&2; exit 1; }
+    identity="${MACOS_SIGN_IDENTITY:-}"
+    if [[ -n "$identity" ]]; then
+        [[ "$identity" == "Developer ID Application: "* ]] || { echo "MACOS_SIGN_IDENTITY must be a Developer ID Application identity." >&2; exit 1; }
+        : "${MACOS_NOTARY_PROFILE:?Set MACOS_NOTARY_PROFILE to the notarytool Keychain profile}"
+    fi
+fi
+
 staging="$(mktemp -d "$workspace/build.XXXXXX")"
 trap 'rm -rf "$staging" "${download:-}"' EXIT
 app="$staging/$app_name"
 contents="$app/Contents"
 mkdir -p "$contents/MacOS" "$contents/Resources" "$contents/Frameworks"
 cp Info.plist "$contents/Info.plist"
+cp "$root/DriveExtractor/Languages.tsv" "$contents/Resources/Languages.tsv"
+cp Mac.tsv "$contents/Resources/Mac.tsv"
 cp "$root/versions.md" "$contents/Resources/versions.md"
 cp "$sparkle/LICENSE" "$contents/Resources/Sparkle-LICENSE"
 ditto "$sparkle/Sparkle.framework" "$contents/Frameworks/Sparkle.framework"
@@ -101,34 +114,43 @@ for arch in arm64 x86_64; do
 done
 lipo -create "$staging"/DriveExtractor-{arm64,x86_64} -output "$contents/MacOS/DriveExtractor"
 
-if "$release"; then
-    if [[ "$("$sparkle/bin/generate_keys" -p)" != "$SPARKLE_PUBLIC_KEY" ]]; then
-        echo "SPARKLE_PUBLIC_KEY must match the signing key in your Keychain." >&2
-        exit 1
-    fi
-    framework="$contents/Frameworks/Sparkle.framework/Versions/B"
-    for component in "$framework/Autoupdate" "$framework/Updater.app" "$framework"/XPCServices/*.xpc "$framework" "$app"; do
-        codesign --force --timestamp --options runtime --sign "$MACOS_SIGN_IDENTITY" "$component"
-    done
-    codesign --verify --deep --strict "$app"
+sign() {
+    if "$release" && [[ -n "$identity" ]]; then codesign --force --timestamp --options runtime --sign "$identity" "$@"
+    else codesign --force --sign - "$@"; fi
+}
+notarize() {
+    xcrun notarytool submit "$1" --keychain-profile "$MACOS_NOTARY_PROFILE" --wait
+}
 
-    upload="$staging/notarize.zip"
-    ditto -c -k --keepParent "$app" "$upload"
-    xcrun notarytool submit "$upload" --keychain-profile "$MACOS_NOTARY_PROFILE" --wait
-    xcrun stapler staple "$app"
-    xcrun stapler validate "$app"
+if "$release"; then
+    framework="$contents/Frameworks/Sparkle.framework/Versions/B"
+    for component in "$framework/Autoupdate" "$framework/Updater.app" "$framework"/XPCServices/*.xpc "$framework"; do sign "$component"; done
+    sign --entitlements DriveExtractor.entitlements "$app"
+    codesign --verify --deep --strict "$app"
+    if [[ -n "$identity" ]]; then
+        ditto -c -k --keepParent "$app" "$staging/notarize.zip"
+        notarize "$staging/notarize.zip"
+        xcrun stapler staple "$app"
+    fi
 
     artifacts="$staging/artifacts"
     mkdir "$artifacts"
-    asset="DriveExtractor-$build_version-macOS"
-    ditto -c -k --keepParent "$app" "$artifacts/$asset.zip"
-    printf '%s\n' "$notes" > "$artifacts/$asset.md"
-    /bin/bash appcast.sh "$sparkle/bin/sign_update" "$artifacts/$asset.zip" "$artifacts/$asset.md" \
-        "$artifacts/appcast.xml" "$version" "$build_version" "$minimum_os"
+    image="$artifacts/DriveExtractor-$build_version-macOS.dmg"
+    /bin/bash dmg.sh "$app" "$image"
+    if [[ -n "$identity" ]]; then
+        sign "$image"
+        notarize "$image"
+        xcrun stapler staple "$image"
+    fi
+    printf '%s\n' "$notes" > "$staging/notes.md"
+    /bin/bash appcast.sh "$sparkle/bin/sign_update" "$image" "$staging/notes.md" "$artifacts/appcast.xml" \
+        "$version" "$build_version" "$minimum_os" "$tag" ${key[@]+"${key[@]}"}
     output="$workspace/releases/$build_version"
+    rm -rf "$output"
     mkdir -p "$output"
-    mv "$artifacts/$asset.zip" "$artifacts/appcast.xml" "$output/"
-    printf 'Release artifacts: %s\n' "$output"
+    mv "$image" "$artifacts/appcast.xml" "$output/"
+    printf 'Attach both files to the GitHub release %s: %s\n' "$tag" "$output"
+    [[ -n "$identity" ]] || echo "Without a Developer ID, users approve the first launch in System Settings > Privacy & Security."
 else
     codesign --force --sign - "$app"
     codesign --verify --deep --strict "$app"

@@ -8,7 +8,8 @@ appcast="$4"
 version="$5"
 build_version="$6"
 minimum_os="$7"
-shift 7
+tag="$8"
+shift 8
 
 repository=https://github.com/paul-rodenburg/google-drive-extractor
 asset="$(basename "$archive")"
@@ -25,14 +26,14 @@ cat > "$appcast" <<XML
     <sparkle:bundleIdentifier>com.paul-rodenburg.google-drive-extractor</sparkle:bundleIdentifier>
     <item>
       <title>Google Drive Extractor $version</title>
-      <link>$repository/releases/tag/v$version</link>
+      <link>$repository/releases/tag/$tag</link>
       <sparkle:version>$build_version</sparkle:version>
       <sparkle:shortVersionString>$version</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>$minimum_os</sparkle:minimumSystemVersion>
       <description sparkle:descriptionFormat="plain-text"><![CDATA[
 $(sed 's/]]>/]]]]><![CDATA[>/g' "$notes")
 ]]></description>
-      <enclosure url="$repository/releases/download/v$version/$asset" type="application/octet-stream" length="$length" sparkle:edSignature="$signature"/>
+      <enclosure url="$repository/releases/download/$tag/$asset" type="application/octet-stream" length="$length" sparkle:edSignature="$signature"/>
     </item>
   </channel>
 </rss>

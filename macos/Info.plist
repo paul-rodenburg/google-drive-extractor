@@ -19,10 +19,19 @@
             <key>LSItemContentTypes</key><array><string>public.zip-archive</string></array>
         </dict>
     </array>
+    <key>NSAppleEventsUsageDescription</key>
+    <string>Request sleep or shutdown after you confirm a completed queue.</string>
+    <key>NSServices</key>
+    <array><dict>
+        <key>NSMenuItem</key><dict><key>default</key><string>Review in Google Drive Extractor</string></dict>
+        <key>NSMessage</key><string>extractZIPs</string>
+        <key>NSPortName</key><string>Google Drive Extractor</string>
+        <key>NSSendTypes</key><array><string>public.file-url</string></array>
+    </dict></array>
     <key>LSMinimumSystemVersion</key><string>14.0</string>
     <key>NSHighResolutionCapable</key><true/>
     <key>SUFeedURL</key>
-    <string>https://github.com/paul-rodenburg/google-drive-extractor/releases/download/macos-updates/appcast.xml</string>
+    <string>https://github.com/paul-rodenburg/google-drive-extractor/releases/latest/download/appcast.xml</string>
     <key>SUEnableAutomaticChecks</key><true/>
     <key>SUAutomaticallyUpdate</key><true/>
     <key>SUVerifyUpdateBeforeExtraction</key><true/>
