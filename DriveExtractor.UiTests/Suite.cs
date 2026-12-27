@@ -458,14 +458,15 @@ internal sealed class Suite
             Console.WriteLine("PASS  The command bar follows the selection");
 
             app.Invoke("SettingsTab");
-            app.InvokeNamed("Keyboard shortcuts…");
-            app.Enter("ShortcutSearch", "rename");
-            app.Named("F2   ·   Rename the focused item");
-            app.Missing("Ctrl+F   ·   Search the preview");
-            app.Enter("ShortcutSearch", "zzz");
-            app.Named("No matching shortcuts.");
-            app.Dialog("Keyboard shortcuts");
-            Console.WriteLine("PASS  Search the keyboard shortcuts");
+            app.Enter("SettingsSearch", "rename the focused");
+            app.Text("Shortcut:Rename the focused item", "F2");
+            app.Gone("Shortcut:Search the preview");
+            app.Invoke("ClearShortcut:Rename the focused item");
+            app.Text("Shortcut:Rename the focused item", "Add shortcut");
+            app.Invoke("ResetShortcut:Rename the focused item");
+            app.Text("Shortcut:Rename the focused item", "F2");
+            app.Enter("SettingsSearch", "");
+            Console.WriteLine("PASS  Search, remove and restore keyboard shortcuts in Settings");
 
             app.Invoke("QueueTab");
             app.Named("Queued");
@@ -528,8 +529,8 @@ internal sealed class Suite
             app.Named("Aufträge exportieren…");
             app.Named("Eingereiht");
             app.Invoke("SettingsTab");
-            app.InvokeNamed("Tastenkürzel…");
-            app.Named("Tastenkürzel suchen");
+            app.InvokeNamed("Befehle…");
+            app.Named("Befehle oder Kürzel suchen");
             app.Invoke("CloseButton");
             app.Gone("CloseButton");
             app.Ready();
@@ -544,7 +545,7 @@ internal sealed class Suite
                 File.ReadAllText(Path.Combine(profile, "workspace.json")).Contains("Kept edit.txt"));
             app.Kill();
         }, notes);
-        File.WriteAllText(Path.Combine(profile, "settings.json"), """{"RestoreJobs":false,"IntroSeen":true}""");
+        File.WriteAllText(Path.Combine(profile, "settings.json"), """{"RestoreJobs":false,"IntroSeen":true,"KeyBindings":"Filter=F2"}""");
         Launch(app =>
         {
             app.Named("The app closed unexpectedly. Your open jobs and preview edits were restored.");
@@ -552,6 +553,16 @@ internal sealed class Suite
             app.Invoke("Job:Notes-20261224T130000Z-001.zip");
             app.Get("Open:Kept edit.txt");
             Console.WriteLine("PASS  Restore open jobs and edits after a crash");
+            app.Invoke("SettingsTab");
+            app.Enter("SettingsSearch", "F2");
+            app.Text("Shortcut:Filter", "F2");
+            app.Enter("SettingsSearch", "Keyboard shortcuts");
+            app.Invoke("ResetShortcut:Rename the focused item");
+            app.Named("F2 is already used for “Filter”. If you continue, “Filter” will no longer have a shortcut.");
+            app.Dialog("Replace shortcut?", "PrimaryButton");
+            app.Text("Shortcut:Rename the focused item", "F2");
+            app.Text("Shortcut:Filter", "Add shortcut");
+            Console.WriteLine("PASS  Warn before a shortcut moves to another action");
         });
     }
 }

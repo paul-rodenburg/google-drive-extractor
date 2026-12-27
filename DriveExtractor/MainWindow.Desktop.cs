@@ -129,7 +129,7 @@ public sealed partial class MainWindow
 
     private async void ResetSettings(object sender, RoutedEventArgs e)
     {
-        var scope = new ComboBox { ItemsSource = new[] { "All preferences", "Import and preview", "Extraction", "Appearance", "Advanced settings" }, SelectedIndex = 0 };
+        var scope = new ComboBox { ItemsSource = new[] { "All preferences", "Import and preview", "Extraction", "Appearance", "Advanced settings", "Keyboard shortcuts" }, SelectedIndex = 0 };
         if (await Ask("Reset preferences", new StackPanel { Spacing = 8, Children = { scope, new TextBlock
         {
             Text = "Jobs, history, Explorer integration and update preferences are kept.", TextWrapping = TextWrapping.Wrap
@@ -140,7 +140,8 @@ public sealed partial class MainWindow
             1 => p with { IncludeSubfolders = true, Preview = PreviewMode.Automatic, Exclusions = "", GroupDownloads = true },
             2 => p with { OutputDirectory = null, PreserveDates = true, OpenWhenDone = false, Workers = 1, VerifyOutput = false },
             3 => p with { Theme = AppTheme.System, Simple = true, Compact = false, HideSources = false, Mica = true, Accent = false },
-            4 => new Preferences { Simple = p.Simple, Compact = p.Compact, Mica = p.Mica, Accent = p.Accent, Theme = p.Theme, Dutch = p.Dutch, Language = p.Language, Beta = p.Beta, IncludeSubfolders = p.IncludeSubfolders, Preview = p.Preview,
+            5 => p with { KeyBindings = "" },
+            4 => new Preferences { KeyBindings = p.KeyBindings, Simple = p.Simple, Compact = p.Compact, Mica = p.Mica, Accent = p.Accent, Theme = p.Theme, Dutch = p.Dutch, Language = p.Language, Beta = p.Beta, IncludeSubfolders = p.IncludeSubfolders, Preview = p.Preview,
                 OutputDirectory = p.OutputDirectory, PreserveDates = p.PreserveDates, OpenWhenDone = p.OpenWhenDone, IntroSeen = true },
             _ => Preferences.Fresh with { IntroSeen = true, Beta = p.Beta }
         });
@@ -168,6 +169,13 @@ public sealed partial class MainWindow
         foreach (var child in SettingsStack.Children.Skip(3))
         {
             if (child is InfoBar) continue;
+            if (child == ShortcutsCard)
+            {
+                bool found = FilterShortcuts(query);
+                if (query.Length > 0 && found) ShortcutsCard.IsExpanded = true;
+                child.Visibility = found ? Visibility.Visible : Visibility.Collapsed;
+                continue;
+            }
             bool Contains(string? text) => text?.Contains(query, StringComparison.OrdinalIgnoreCase) == true;
             if (child is TextBlock heading) all = Contains(heading.Text);
             bool match = query.Length == 0 || all || child == Advanced || Elements(child).Any(item => Contains(item switch

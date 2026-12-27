@@ -4,12 +4,10 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
-using Microsoft.UI.Input;
 using Microsoft.UI.Windowing;
 using Windows.ApplicationModel.DataTransfer;
 using Windows.Storage;
 using Windows.System;
-using Windows.UI.Core;
 
 namespace DriveExtractor;
 
@@ -130,26 +128,23 @@ public sealed partial class MainWindow
     private void GlobalKey(object sender, KeyRoutedEventArgs e)
     {
         if (!Available || e.Handled) return;
-        static bool Down(VirtualKey key) => InputKeyboardSource.GetKeyStateForCurrentThread(key).HasFlag(CoreVirtualKeyStates.Down);
-        if (e.Key == VirtualKey.F11 || focusMode && e.Key == VirtualKey.Escape) FocusPreview(sender, e);
-        else if (Down(VirtualKey.Control) && e.Key is (VirtualKey)191 or VirtualKey.Divide) ShortcutsClicked(sender, e);
-        else if (Down(VirtualKey.Control) && e.Key == VirtualKey.P && Down(VirtualKey.Shift)) CommandsClicked(sender, e);
-        else return;
+        if (focusMode && e.Key == VirtualKey.Escape) FocusPreview(sender, e);
+        else if (!RunShortcut(e, preview: false)) return;
         e.Handled = true;
     }
 
-    private async void CommandsClicked(object sender, RoutedEventArgs e)
+    // The commands that work right now. The command list and keyboard shortcuts share them.
+    private Dictionary<string, Action> AppCommands(object sender, RoutedEventArgs e)
     {
-        if (!Available) return;
         var commands = new Dictionary<string, Action>
         {
-            ["New extraction"] = () => NewJob(sender,e), ["Google Drive…"] = () => CloudClicked(sender,e),
+            [Shortcuts.Commands] = () => CommandsClicked(sender,e), ["New extraction"] = () => NewJob(sender,e), ["Google Drive…"] = () => CloudClicked(sender,e),
             ["Queue"] = () => Sidebar.SelectedItem = QueueTab, ["History"] = () => Sidebar.SelectedItem = ActivityTab,
             ["Saved jobs"] = () => Sidebar.SelectedItem = SavedTab, ["Settings"] = () => Sidebar.SelectedItem = SettingsTab,
             ["Profile and layout…"] = () => ProfileClicked(sender,e), ["Diagnostics and storage…"] = () => DiagnosticsClicked(sender,e),
             ["Watch folders…"] = () => WatchClicked(sender,e), ["Back up or restore…"] = () => BackupClicked(sender,e),
             ["Windows integration…"] = () => WindowsClicked(sender,e), ["Take a tour"] = () => Tour(sender,e),
-            ["Keyboard shortcuts…"] = () => ShortcutsClicked(sender,e), ["Select ZIP files"] = () => ChooseZips(sender,e),
+            [Shortcuts.Settings] = () => ShortcutsClicked(sender,e), ["Select ZIP files"] = () => ChooseZips(sender,e),
             ["App language"] = () => { Sidebar.SelectedItem = SettingsTab; InterfacePicker.StartBringIntoView(); InterfacePicker.Focus(FocusState.Keyboard); },
             ["Choose version…"] = () => { Sidebar.SelectedItem = SettingsTab; UpdatesCard.StartBringIntoView(); ChooseVersionClick(sender,e); },
             ["Release notes"] = () => ReleaseNotesClick(sender,e), ["Check for updates"] = () => { Sidebar.SelectedItem = SettingsTab; UpdatesCard.StartBringIntoView(); CheckUpdatesClick(sender,e); },
@@ -169,12 +164,12 @@ public sealed partial class MainWindow
         }
         if (current is { } group && !locked.Contains(group) && Workspace.Visibility == Visibility.Visible)
         {
-            commands["F11 · Full-screen preview"] = () => FocusPreview(sender,e);
-            commands["Ctrl+F · Search"] = () => Search.Focus(FocusState.Keyboard);
-            commands["Ctrl+A · Select matching items"] = () => SelectMatches(sender,e);
-            commands["Ctrl+Z · Undo last edit"] = () => UndoClicked(sender,e);
-            commands["Delete · Exclude checked items"] = () => ExcludeChecked(sender,e);
-            commands["F2 · Rename focused item"] = () => { if (Tree.SelectedItem is TreeRow row) InlineRename(row.Item); };
+            commands["Full-screen preview"] = () => FocusPreview(sender,e);
+            commands["Search the preview"] = () => Search.Focus(FocusState.Keyboard);
+            commands["Select matching items"] = () => SelectMatches(sender,e);
+            commands["Undo last edit"] = () => UndoClicked(sender,e);
+            commands["Exclude the checked or focused items"] = () => ExcludeFocused(sender,e);
+            commands["Rename the focused item"] = () => { if (Tree.SelectedItem is TreeRow row) InlineRename(row.Item); };
             commands["Filter"] = () => FilterClicked(sender,e);
             commands["Add ZIPs"] = () => ChooseZips(sender,e);
             commands["Add folder"] = () => ChooseFolder(sender,e);
@@ -203,44 +198,33 @@ public sealed partial class MainWindow
             commands["Browse…"] = () => Browse(sender,e);
             commands["Remove job"] = () => RemoveCurrentJob(sender,e);
         }
+        return commands;
+    }
+
+    private async void CommandsClicked(object sender, RoutedEventArgs e)
+    {
+        if (!Available) return;
+        var commands = AppCommands(sender, e);
+        var labels = commands.Keys.Where(name => name != Shortcuts.Commands).Select(name => (Name: name,
+            Text: (Shortcuts.Actions.Any(a => a.Name == name) && KeyLabel(name) is { Length: > 0 } key ? key + " · " : "") + L(name))).ToArray();
         var search = new TextBox { PlaceholderText = "Search commands or shortcuts" };
         var list = new ListView { Height = 290 };
         void Filter()
         {
-            list.ItemsSource = commands.Keys.Where(k => L(k).Contains(search.Text, StringComparison.OrdinalIgnoreCase)).Select(L).ToArray();
+            list.ItemsSource = labels.Where(l => l.Text.Contains(search.Text, StringComparison.OrdinalIgnoreCase)).Select(l => l.Text).ToArray();
             if (list.Items.Count > 0) list.SelectedIndex = 0;
         }
         search.TextChanged += (_,_) => Filter();
         Filter();
-        var panel = new StackPanel { Spacing = 6, Children = { search, list,
-            new TextBlock { Text = "Ctrl+Shift+P · Ctrl+/   |   Preview: Ctrl+F, Ctrl+A, Ctrl+Z, F2, Delete, F11", TextWrapping = TextWrapping.Wrap } } };
+        var panel = new StackPanel { Spacing = 6, Children = { search, list } };
         if (await Ask("Commands", panel, "Run", enterRuns: true) == ContentDialogResult.Primary && list.SelectedItem is string choice)
-            commands.First(pair => L(pair.Key) == choice).Value();
+            commands[labels.First(l => l.Text == choice).Name]();
     }
 
-    private static readonly (string Keys, string Action)[] shortcuts =
-    [
-        ("Ctrl+Shift+P", "Find and run a command"), ("Ctrl+/", "Show keyboard shortcuts"), ("F11", "Full-screen preview"), ("Esc", "Leave the full-screen preview"),
-        ("Ctrl+F", "Search the preview"), ("Ctrl+A", "Select matching items"), ("Ctrl+Z", "Undo last edit"), ("F2", "Rename the focused item"),
-        ("Delete", "Exclude the checked or focused items"), ("Enter", "Open a file or folder"), ("↑ ↓", "Move through files and jobs"), ("Tab", "Move to the next control")
-    ];
-
-    private async void ShortcutsClicked(object sender, RoutedEventArgs e)
+    private async void ExcludeFocused(object sender, RoutedEventArgs e)
     {
-        if (!Available) return;
-        var search = new TextBox { PlaceholderText = "Search keyboard shortcuts" };
-        AutomationProperties.SetAutomationId(search, "ShortcutSearch");
-        var list = new ListView { Height = 300, SelectionMode = ListViewSelectionMode.None };
-        var none = new TextBlock { Text = L("No matching shortcuts."), Visibility = Visibility.Collapsed };
-        void Filter()
-        {
-            var rows = shortcuts.Select(s => $"{s.Keys}   ·   {L(s.Action)}").Where(s => s.Contains(search.Text, StringComparison.CurrentCultureIgnoreCase)).ToArray();
-            list.ItemsSource = rows;
-            none.Visibility = rows.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
-        }
-        search.TextChanged += (_, _) => Filter();
-        Filter();
-        await Ask("Keyboard shortcuts", new StackPanel { Spacing = 6, MinWidth = 380, Children = { search, none, list } }, "");
+        if (current?.Checks.Count > 0) ExcludeChecked(sender, e);
+        else if (Tree.SelectedItem is TreeRow row) await Change(() => plan.Edit(row.Item, null));
     }
 
     private Grid ConflictSide(string heading, string name, long bytes, DateTime modified, bool newer, bool larger) => new()

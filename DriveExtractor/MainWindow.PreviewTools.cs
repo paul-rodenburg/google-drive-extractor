@@ -173,16 +173,8 @@ public sealed partial class MainWindow
     private async void TreeKey(object sender, KeyRoutedEventArgs e)
     {
         if (current == null || !Available || locked.Contains(current)) return;
-        bool ctrl = InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control).HasFlag(CoreVirtualKeyStates.Down);
-        var node = (Tree.SelectedItem as TreeRow)?.Item;
-        if (ctrl && e.Key == VirtualKey.A) SelectMatches(sender, e);
-        else if (ctrl && e.Key == VirtualKey.Z) UndoClicked(sender, e);
-        else if (ctrl && e.Key == VirtualKey.F) Search.Focus(FocusState.Keyboard);
-        else if (e.Key == VirtualKey.F2 && node != null) InlineRename(node);
-        else if (e.Key == VirtualKey.Delete && current.Checks.Count > 0) ExcludeChecked(sender, e);
-        else if (e.Key == VirtualKey.Delete && node != null) await Change(() => plan.Edit(node, null));
-        else if (e.Key == VirtualKey.Enter && Tree.SelectedItem is TreeRow row) await OpenItemAsync(row);
-        else return;
+        if (e.Key == VirtualKey.Enter && Tree.SelectedItem is TreeRow row) await OpenItemAsync(row);
+        else if (!RunShortcut(e, preview: true)) return;
         e.Handled = true;
     }
 
@@ -205,8 +197,8 @@ public sealed partial class MainWindow
         var menu = new MenuFlyout();
         Menu(menu, node.IsFolder ? "Expand or collapse" : "Preview", async () => await OpenItemAsync(row));
         Menu(menu, "Properties", () => Inspect(node));
-        Menu(menu, "Rename or move   F2", async () => await EditNode(node));
-        Menu(menu, "Exclude   Delete", async () => await Change(() => plan.Edit(node, null)));
+        Menu(menu, "Rename or move", async () => await EditNode(node));
+        Menu(menu, "Exclude", async () => await Change(() => plan.Edit(node, null)));
         Menu(menu, "Copy relative path", () => CopyPath(node.RelativePath));
         Menu(menu, "Copy output path", () => CopyPath(Path.Combine(Destination.Text, node.RelativePath)));
         if (transfer == null) Menu(menu, "Extract this item", () =>

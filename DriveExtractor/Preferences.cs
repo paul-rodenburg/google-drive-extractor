@@ -47,6 +47,7 @@ internal sealed record Preferences
     public bool PhotoDates { get; init; }
     public bool Mica { get; init; } = true;
     public bool Accent { get; init; }
+    public string KeyBindings { get; init; } = "";
 
     public IEnumerable<Node> ExpandedFolders(MergePlan plan) => Preview switch
     {
@@ -65,7 +66,7 @@ internal sealed record Preferences
             var value = JsonSerializer.Deserialize<Preferences>(File.ReadAllText(path));
             if (value == null || value.Workers is not (1 or 2 or 4 or 8) || value.Exclusions == null ||
                 value.ParallelJobs is < 1 or > 4 || value.Profile is < 0 or > 2 || !Localizer.Codes.Contains(value.Language) ||
-                !Enum.IsDefined(value.Preview) || !Enum.IsDefined(value.Theme) || value.CleanupHours is not (0 or 1 or 24 or 168) ||
+                !Enum.IsDefined(value.Preview) || !Enum.IsDefined(value.Theme) || value.CleanupHours is not (0 or 1 or 24 or 168) || !Shortcuts.Valid(value.KeyBindings) ||
                 (value.OutputDirectory is string folder &&
                  (!Path.IsPathFullyQualified(folder) || folder.IndexOfAny(Path.GetInvalidPathChars()) >= 0)))
                 throw new JsonException("Invalid preference value.");

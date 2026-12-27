@@ -188,7 +188,7 @@
                                 <StackPanel Spacing="4">
                                     <StackPanel Orientation="Horizontal" Spacing="4">
                                         <TextBlock x:Name="PreviewHeading" Text="Extraction preview" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                                        <Button x:Name="FocusButton" Padding="5,2" Style="{StaticResource SubtleButtonStyle}" Click="FocusPreview" AutomationProperties.Name="Full-screen preview" ToolTipService.ToolTip="Full-screen preview (F11)"><FontIcon FontSize="13" Glyph="&#xE740;"/></Button>
+                                        <Button x:Name="FocusButton" Padding="5,2" Style="{StaticResource SubtleButtonStyle}" Click="FocusPreview" AutomationProperties.Name="Full-screen preview" ToolTipService.ToolTip="Full-screen preview"><FontIcon FontSize="13" Glyph="&#xE740;"/></Button>
                                         <Button x:Name="SourcesButton" Padding="5,2" Style="{StaticResource SubtleButtonStyle}" Click="ToggleSources" AutomationProperties.Name="Show or hide the ZIP list" ToolTipService.ToolTip="Show or hide the ZIP list"><FontIcon FontSize="13" Glyph="&#xE89F;"/></Button>
                                     </StackPanel>
                                     <TextBox x:Name="Search" PlaceholderText="Name or extension" AutomationProperties.Name="Search extraction preview" TextChanged="SearchChanged"/>
@@ -457,15 +457,22 @@
                             </StackPanel>
                         </Grid>
                         </StackPanel></Expander>
+                        <Expander x:Name="ShortcutsCard" Header="Keyboard shortcuts" Margin="0,8,0,0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                            <StackPanel Spacing="8">
+                                <TextBlock Text="Click a shortcut to change it. Press Esc to cancel." Style="{StaticResource SettingDescription}"/>
+                                <StackPanel x:Name="ShortcutList" Spacing="2"/>
+                                <TextBlock Text="Shortcuts for editing and selecting files work while the file list has the focus." Style="{StaticResource SettingDescription}"/>
+                                <Button x:Name="ResetShortcutsButton" Content="Restore default shortcuts" Click="ResetShortcuts"/>
+                            </StackPanel>
+                        </Expander>
                         <TextBlock Text="Tools and maintenance" Style="{StaticResource SettingGroup}"/>
-                        <Grid ColumnDefinitions="*,*" ColumnSpacing="8" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="6">
+                        <Grid ColumnDefinitions="*,*" ColumnSpacing="8" RowDefinitions="Auto,Auto,Auto" RowSpacing="6">
                             <Button HorizontalAlignment="Stretch" Content="Profile and layout…" Click="ProfileClicked"/>
                             <Button HorizontalAlignment="Stretch" Grid.Column="1" Content="Watch folders…" Click="WatchClicked"/>
                             <Button HorizontalAlignment="Stretch" Grid.Row="1" Content="Back up or restore…" Click="BackupClicked"/>
                             <Button HorizontalAlignment="Stretch" Grid.Row="1" Grid.Column="1" Content="Diagnostics and storage…" Click="DiagnosticsClicked"/>
                             <Button HorizontalAlignment="Stretch" Grid.Row="2" Content="Windows integration…" Click="WindowsClicked"/>
-                            <Button HorizontalAlignment="Stretch" Grid.Row="2" Grid.Column="1" Content="Keyboard shortcuts…" Click="ShortcutsClicked"/>
-                            <Button HorizontalAlignment="Stretch" Grid.Row="3" Content="Commands…" Click="CommandsClicked"/>
+                            <Button HorizontalAlignment="Stretch" Grid.Row="2" Grid.Column="1" Content="Commands…" Click="CommandsClicked"/>
                         </Grid>
                         <TextBlock Text="Updates" Style="{StaticResource SettingGroup}"/>
                         <Grid x:Name="UpdatesCard" Style="{StaticResource Card}" RowDefinitions="Auto,1,Auto,1,Auto,1,Auto">
