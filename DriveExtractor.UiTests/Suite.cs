@@ -160,7 +160,7 @@ internal sealed class Suite
             app.State("IncludeSubfolders", ToggleState.Off);
             app.Invoke("ViewNotes");
             app.Named("Version 1.1.1");
-            app.Invoke("ToolBack");
+            app.Invoke("SettingsBack");
             app.Gone("UpdateStatus");
             app.Invoke("CheckUpdatesButton");
             app.Text("UpdateStatus", "Velopack installer");
@@ -374,11 +374,30 @@ internal sealed class Suite
             app.Get("WorkerChoice");
             app.Named("Prevent sleep during extraction");
             app.Gone("SettingsSearch");
-            app.Invoke("AdvancedBack");
+            app.Text("SettingsTitle", "Advanced settings");
+            app.Pinned("SettingsTitle", "AdvancedPage");
+            Console.WriteLine("PASS  The title of a settings page stays in place while scrolling");
+            app.Invoke("SettingsTab");
+            app.Text("SettingsTitle", "Settings");
+            app.Gone("SettingsBack");
+            app.Gone("WorkerChoice");
+            app.Enter("SettingsSearch", "");
+            app.Get("Tool:Watch folders");
+            app.Pinned("SettingsTitle", "SettingsPage");
+            app.Invoke("Tool:Watch folders");
+            app.Text("SettingsTitle", "Watch folders");
+            app.Invoke("SettingsTab");
+            app.Text("SettingsTitle", "Settings");
+            app.Gone("SettingsBack");
+            app.Named("Tools and maintenance");
+            Console.WriteLine("PASS  Settings in the sidebar leaves the page that is open");
+            app.Invoke("AdvancedRow");
+            app.Get("WorkerChoice");
+            app.Invoke("SettingsBack");
             app.Enter("SettingsSearch", "");
             app.Invoke("ShortcutsRow");
             app.Get("ShortcutSearch");
-            app.Invoke("ShortcutsBack");
+            app.Invoke("SettingsBack");
             app.Gone("ShortcutSearch");
             app.Choose("InterfacePicker", "Nederlands");
             app.Named("Instellingen");
@@ -410,24 +429,24 @@ internal sealed class Suite
             app.Toggle("Option:Compact layout");
             app.Wait("the saved layout", () => File.ReadAllText(Path.Combine(profile, "settings.json")).Contains("\"Compact\":true"));
             app.Toggle("Option:Compact layout");
-            app.Invoke("ToolBack");
+            app.Invoke("SettingsBack");
             app.Enter("SettingsSearch", "");
             app.Invoke("Tool:Watch folders");
             app.Named("No folders are being watched.");
-            app.Invoke("ToolBack");
+            app.Invoke("SettingsBack");
             app.Invoke("Tool:Back up or restore");
             app.Get("Option:Restore backup");
-            app.Invoke("ToolBack");
+            app.Invoke("SettingsBack");
             app.Invoke("Tool:Diagnostics and storage");
             app.Get("Option:Export diagnostics");
-            app.Invoke("ToolBack");
+            app.Invoke("SettingsBack");
             app.Invoke("Tool:Windows integration");
             app.Get("Option:Start minimized when I sign in");
-            app.Invoke("ToolBack");
+            app.Invoke("SettingsBack");
             app.Invoke("ResetButton");
             app.Invoke("Option:Appearance");
             app.Dialog("Reset preferences");
-            app.Invoke("ToolBack");
+            app.Invoke("SettingsBack");
             Console.WriteLine("PASS  Settings pages for layout, folders, backups, diagnostics, Windows and resets");
             foreach (var (language,label) in new[] { ("Deutsch","App-Sprache"),("Français","Langue de l’application"),("Español","Idioma de la aplicación"),
                 ("العربية","لغة التطبيق"),("বাংলা","অ্যাপের ভাষা"),("中文 (简体)","应用语言"),("हिन्दी","ऐप की भाषा"),("Bahasa Indonesia","Bahasa aplikasi"),
@@ -499,7 +518,7 @@ internal sealed class Suite
             app.Text("Shortcut:Rename the focused item", "Add shortcut");
             app.Invoke("ResetShortcut:Rename the focused item");
             app.Text("Shortcut:Rename the focused item", "F2");
-            app.Invoke("ShortcutsBack");
+            app.Invoke("SettingsBack");
             app.Enter("SettingsSearch", "");
             Console.WriteLine("PASS  Search, remove and restore keyboard shortcuts in Settings");
 
@@ -538,7 +557,7 @@ internal sealed class Suite
             app.Named("Beta notes");
             app.Invoke("Version:1.0");
             app.Named("First notes");
-            app.Invoke("ToolBack");
+            app.Invoke("SettingsBack");
             Console.WriteLine("PASS  Choose from every earlier version and read its notes");
         }, trip);
     }
@@ -566,7 +585,7 @@ internal sealed class Suite
             app.Invoke("SettingsTab");
             app.Invoke("Tool:Watch folders");
             app.Named("Es werden keine Ordner überwacht.");
-            app.Invoke("ToolBack");
+            app.Invoke("SettingsBack");
             app.Invoke("Job:Notes-20261224T130000Z-001.zip");
             Console.WriteLine("PASS  Dialogs, commands and pages use the chosen language when first opened");
             app.Invoke("Edit:Two.txt");
@@ -583,12 +602,17 @@ internal sealed class Suite
         {
             app.Named("The app closed unexpectedly. Your open jobs and preview edits were restored.");
             app.Ready();
+            // The notice has its own close button, which would look like an open dialog.
+            app.Invoke("CloseButton");
+            app.Gone("CloseButton");
             app.Invoke("Job:Notes-20261224T130000Z-001.zip");
             app.Get("Open:Kept edit.txt");
             Console.WriteLine("PASS  Restore open jobs and edits after a crash");
             app.Invoke("SettingsTab");
             app.Enter("SettingsSearch", "F2");
+            app.Text("ShortcutsHint", "Filter (F2)");
             app.Invoke("ShortcutsRow");
+            app.Gone("Shortcut:Search the preview");
             app.Text("Shortcut:Filter", "F2");
             app.Enter("ShortcutSearch", "");
             app.Invoke("ResetShortcut:Rename the focused item");
@@ -597,6 +621,18 @@ internal sealed class Suite
             app.Text("Shortcut:Rename the focused item", "F2");
             app.Text("Shortcut:Filter", "Add shortcut");
             Console.WriteLine("PASS  Warn before a shortcut moves to another action");
+            app.Invoke("ClearShortcut:Rename the focused item");
+            app.Text("Shortcut:Rename the focused item", "Add shortcut");
+            app.Invoke("SettingsBack");
+            app.Invoke("ResetButton");
+            app.Invoke("Option:Keyboard shortcuts");
+            app.Dialog("Reset preferences");
+            if (!File.ReadAllText(Path.Combine(profile, "settings.json")).Contains("Rename the focused item="))
+                throw new Exception("Cancelling a reset changed the saved shortcuts.");
+            app.Invoke("Option:Keyboard shortcuts");
+            app.Dialog("Reset preferences", "PrimaryButton");
+            app.Wait("the default shortcuts", () => File.ReadAllText(Path.Combine(profile, "settings.json")).Contains("\"KeyBindings\":\"\""));
+            Console.WriteLine("PASS  Reset only after confirmation and save the default shortcuts");
         });
     }
 }

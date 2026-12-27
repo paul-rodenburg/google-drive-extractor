@@ -96,7 +96,7 @@ public sealed partial class MainWindow
         }
         foreach (var tab in Sidebar.MenuItems.Concat(Sidebar.FooterMenuItems).OfType<NavigationViewItem>()) Localize(tab);
         foreach (var panel in new FrameworkElement[] { Welcome, AddMore, Privacy, SettingsStack, QueuePage, ActivityPage,
-            CompletionPage, Output, TransferPanel, Search, AdvancedStack, ShortcutsStack, ToolBack, HelpLabel, PreviewHeading, NewJobButton, ResetFilter, Summary, PreviewDragStatus, SelectionCommands, Master })
+            CompletionPage, Output, TransferPanel, Search, AdvancedStack, ShortcutsStack, SettingsHeader, HelpLabel, PreviewHeading, NewJobButton, ResetFilter, Summary, PreviewDragStatus, SelectionCommands, Master })
             foreach (var element in Elements(panel).ToArray()) Localize(element);
         if (current == null) Heading.Text = Map("Combine Drive ZIPs");
         foreach (var element in Elements(Review).OfType<ButtonBase>().Where(b => b.Tag == null)) Localize(element);

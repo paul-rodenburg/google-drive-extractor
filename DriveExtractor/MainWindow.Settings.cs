@@ -2,7 +2,9 @@ using System.Text.Json;
 using Microsoft.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Animation;
 
 namespace DriveExtractor;
 
@@ -38,15 +40,69 @@ public sealed partial class MainWindow
         Patterns.LostFocus += (_, _) => SavePreferences(preferences with { Exclusions = Patterns.Text.Trim() });
         ExplorerSwitch.Toggled += ExplorerToggled;
         ConfigureWindows();
+        // Pages that slide stay beside the sidebar.
+        var area = ElementCompositionPreview.GetElementVisual(SettingsArea);
+        area.Clip = area.Compositor.CreateInsetClip();
     }
 
-    // Settings opens its other pages in the same place.
-    private void OpenSettingsPage(ScrollViewer? page)
+    private ScrollViewer? settingsPage;
+    private Storyboard? slide;
+
+    // Settings opens its other pages in the same place. The title leads back to the main page.
+    private void OpenSettingsPage(ScrollViewer? page, string title = "Settings")
     {
         if (page != null) CompletionPage.Visibility = Visibility.Collapsed;
-        if (page != ToolPage) { openTool = null; ToolContent.Child = null; }
+        var previous = settingsPage;
+        settingsPage = page;
+        if (page != ToolPage) openTool = null;
+        SettingsTitle.Text = L(title);
+        SettingsBack.Content = L("Settings");
+        SettingsBack.Visibility = SettingsChevron.Visibility = page == SettingsPage ? Visibility.Collapsed : Visibility.Visible;
+        SettingsArea.Visibility = page == null ? Visibility.Collapsed : Visibility.Visible;
+        if (page == previous) return;
+        ShowSettingsPage();
+        if (page != null && previous != null && animations.AnimationsEnabled) Slide(previous, page);
+    }
+
+    // Shows only the current page and ends a slide that is still running.
+    private void ShowSettingsPage()
+    {
+        slide?.Stop();
+        slide = null;
         foreach (var item in new[] { SettingsPage, AdvancedPage, ShortcutsPage, ToolPage })
-            item.Visibility = item == page ? Visibility.Visible : Visibility.Collapsed;
+            item.Visibility = item == settingsPage ? Visibility.Visible : Visibility.Collapsed;
+        if (settingsPage != ToolPage) ToolContent.Child = null;
+    }
+
+    private readonly Windows.UI.ViewManagement.UISettings animations = new();
+
+    // The same movement as in Windows Settings: the old page leaves in 150 ms, then the new one arrives in 300 ms.
+    private void Slide(ScrollViewer from, ScrollViewer to)
+    {
+        double distance = to == SettingsPage ? -200 : 200;
+        TimeSpan leave = TimeSpan.FromMilliseconds(150), arrive = TimeSpan.FromMilliseconds(450);
+        var story = new Storyboard();
+        void Animate(DependencyObject target, string property, params DoubleKeyFrame[] frames)
+        {
+            var animation = new DoubleAnimationUsingKeyFrames();
+            foreach (var frame in frames) animation.KeyFrames.Add(frame);
+            Storyboard.SetTarget(animation, target);
+            Storyboard.SetTargetProperty(animation, property);
+            story.Children.Add(animation);
+        }
+        static KeySpline Curve(double x1, double y1, double x2, double y2) => new() { ControlPoint1 = new(x1, y1), ControlPoint2 = new(x2, y2) };
+        from.RenderTransform = new TranslateTransform();
+        to.RenderTransform = new TranslateTransform();
+        from.Visibility = Visibility.Visible;
+        Animate(from.RenderTransform, "X", new SplineDoubleKeyFrame { KeyTime = leave, Value = -distance, KeySpline = Curve(0.7, 0, 1, 0.5) });
+        Animate(from, "Opacity", new DiscreteDoubleKeyFrame { KeyTime = leave, Value = 0 });
+        Animate(to.RenderTransform, "X", new DiscreteDoubleKeyFrame { KeyTime = TimeSpan.Zero, Value = distance },
+            new DiscreteDoubleKeyFrame { KeyTime = leave, Value = distance },
+            new SplineDoubleKeyFrame { KeyTime = arrive, Value = 0, KeySpline = Curve(0.1, 0.9, 0.2, 1) });
+        Animate(to, "Opacity", new DiscreteDoubleKeyFrame { KeyTime = TimeSpan.Zero, Value = 0 }, new DiscreteDoubleKeyFrame { KeyTime = leave, Value = 1 });
+        story.Completed += (_, _) => { if (slide == story) ShowSettingsPage(); };
+        slide = story;
+        story.Begin();
     }
 
     private void OpenSettings()
@@ -58,17 +114,17 @@ public sealed partial class MainWindow
     private void AdvancedRowClicked(object sender, RoutedEventArgs e)
     {
         Sidebar.SelectedItem = SettingsTab;
-        OpenSettingsPage(AdvancedPage);
+        OpenSettingsPage(AdvancedPage, "Advanced settings");
         sidebarWidth.Value = Sidebar.OpenPaneLength;
         AdvancedPage.ChangeView(null, 0, null, true);
-        FocusLater(AdvancedBack);
+        FocusLater(SettingsBack);
     }
 
     private void BackToSettings(object sender, RoutedEventArgs e)
     {
         var row = openTool is { } tool
             ? toolRows.Find(item => item.Tool == tool)?.Button ?? (tool == resetTool ? ResetButton : tool == versionsTool ? ChooseVersion : ViewNotes)
-            : ShortcutsPage.Visibility == Visibility.Visible ? ShortcutsRow : AdvancedRow;
+            : settingsPage == ShortcutsPage ? ShortcutsRow : AdvancedRow;
         OpenSettings();
         FocusLater(row);
     }
@@ -179,7 +235,7 @@ public sealed partial class MainWindow
         PreferenceError.Message = L(message);
         PreferenceError.IsOpen = true;
         // The message is at the top of the main page.
-        if (AdvancedPage.Visibility == Visibility.Visible || ShortcutsPage.Visibility == Visibility.Visible) OpenSettingsPage(SettingsPage);
+        if (settingsPage == AdvancedPage || settingsPage == ShortcutsPage) OpenSettingsPage(SettingsPage);
         SettingsPage.ChangeView(null, 0, null);
     }
 

@@ -63,7 +63,9 @@ public sealed partial class MainWindow
     {
         Sidebar.SelectedItem = SettingsTab;
         ShortcutSearch.Text = query;
-        OpenSettingsPage(ShortcutsPage);
+        // A page that was never shown doesn't report the new text.
+        FilterShortcuts();
+        OpenSettingsPage(ShortcutsPage, "Keyboard shortcuts");
         ShortcutsPage.ChangeView(null, 0, null, true);
         FocusLater(ShortcutSearch);
     }

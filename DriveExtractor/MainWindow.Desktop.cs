@@ -188,7 +188,7 @@ public sealed partial class MainWindow
             return match;
         }
         bool all = true;
-        foreach (var child in SettingsStack.Children.Skip(3))
+        foreach (var child in SettingsStack.Children.Skip(2))
         {
             if (child is InfoBar) continue;
             if (child == MoreSettings)
@@ -196,7 +196,9 @@ public sealed partial class MainWindow
                 bool advanced = Row(AdvancedRow, AdvancedHint, "Advanced settings", "Startup, queue, downloads, the taskbar and performance.",
                     Elements(AdvancedStack).OfType<StackPanel>().Where(option => option.Tag is "Option").Select(option => (option.Children[0] as TextBlock)?.Text));
                 bool shortcuts = Row(ShortcutsRow, ShortcutsHint, "Keyboard shortcuts", "View and change the keyboard shortcuts.",
-                    ShortcutList.Children.OfType<Grid>().Where(row => ShortcutTexts(row).Any(Contains)).Select(row => ShortcutTexts(row).First()));
+                    ShortcutList.Children.OfType<Grid>().Select(ShortcutTexts).Select(texts => texts.ToArray()).Select(texts =>
+                        // A match on the keys shows them beside the action.
+                        Contains(texts[0]) || texts[1] == L("Add shortcut") ? texts[0] : $"{texts[0]} ({texts[1]})"));
                 MoreDivider.Visibility = advanced && shortcuts ? Visibility.Visible : Visibility.Collapsed;
                 child.Visibility = advanced || shortcuts ? Visibility.Visible : Visibility.Collapsed;
                 continue;

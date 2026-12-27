@@ -368,280 +368,296 @@
                         <StackPanel x:Name="HistoryList" Spacing="6"/>
                     </StackPanel>
                 </ScrollViewer>
-                <ScrollViewer x:Name="SettingsPage" Visibility="Collapsed" MaxWidth="1080"
-                              VerticalScrollBarVisibility="Auto" HorizontalContentAlignment="Stretch"
-                              HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled">
-                    <StackPanel x:Name="SettingsStack" Padding="28,20,28,32">
-                        <TextBlock Text="Settings" Style="{StaticResource TitleTextBlockStyle}"/>
-                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="0,14,0,0">
-                            <TextBox x:Name="SettingsSearch" PlaceholderText="Search settings" TextChanged="SearchSettings"/>
-                            <Button x:Name="ResetButton" Grid.Column="1" Content="Reset settings…" Click="ResetSettings"/>
-                        </Grid>
-                        <InfoBar x:Name="PreferenceError" Severity="Warning" Margin="0,8,0,0"/>
-                        <TextBlock Text="Import and preview" Style="{StaticResource SettingGroup}"/>
-                        <Grid Style="{StaticResource Card}" RowDefinitions="Auto,Auto,Auto">
-                            <Grid Style="{StaticResource SettingRow}" ColumnDefinitions="38,*,Auto">
-                                <FontIcon Glyph="&#xE8D5;" FontSize="22" VerticalAlignment="Center"/>
-                                <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
-                                    <TextBlock Text="Include subfolders" FontWeight="SemiBold"/>
-                                    <TextBlock Text="Look for ZIPs in nested folders when you add a folder." Style="{StaticResource SettingDescription}"/>
-                                </StackPanel>
-                                <ToggleSwitch Grid.Column="2" MinWidth="0" VerticalAlignment="Center" x:Name="IncludeSubfolders" AutomationProperties.Name="Include subfolders"/>
-                            </Grid>
-                            <Border Grid.Row="1" Style="{StaticResource SettingDivider}"/>
-                            <Grid Grid.Row="2" Style="{StaticResource SettingRow}" ColumnDefinitions="38,*,Auto">
-                                <FontIcon Glyph="&#xE8FD;" FontSize="22" VerticalAlignment="Center"/>
-                                <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
-                                    <TextBlock Text="Preview folders" FontWeight="SemiBold"/>
-                                    <TextBlock Text="Automatic opens the first three top-level folders." Style="{StaticResource SettingDescription}"/>
-                                </StackPanel>
-                                <ComboBox Grid.Column="2" x:Name="PreviewChoice" Width="174" VerticalAlignment="Center" AutomationProperties.Name="Preview folders">
-                                    <ComboBoxItem Content="Automatic"/>
-                                    <ComboBoxItem Content="Collapse all"/>
-                                    <ComboBoxItem Content="Expand all"/>
-                                </ComboBox>
-                            </Grid>
-                        </Grid>
-                        <TextBlock Text="Extraction" Style="{StaticResource SettingGroup}"/>
-                        <Grid Style="{StaticResource Card}" RowDefinitions="Auto,Auto,Auto,Auto,Auto">
-                            <Grid Style="{StaticResource SettingRow}" ColumnDefinitions="38,*,Auto">
-                                <FontIcon Glyph="&#xE8B7;" FontSize="22" VerticalAlignment="Center"/>
-                                <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
-                                    <TextBlock Text="Default output location" FontWeight="SemiBold"/>
-                                    <TextBlock x:Name="FolderLabel" Style="{StaticResource Secondary}" IsTextSelectionEnabled="True"/>
-                                </StackPanel>
-                                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8">
-                                    <Button x:Name="ResetFolder" Content="Reset" Style="{StaticResource SubtleButtonStyle}"
-                                            ToolTipService.ToolTip="Save next to the first ZIP" Click="ResetFolderClicked"/>
-                                    <Button Content="Choose folder…" Click="ChooseDefaultFolder"/>
-                                </StackPanel>
-                            </Grid>
-                            <Border Grid.Row="1" Style="{StaticResource SettingDivider}"/>
-                            <Grid Grid.Row="2" Style="{StaticResource SettingRow}" ColumnDefinitions="38,*,Auto">
-                                <FontIcon Glyph="&#xE823;" FontSize="22" VerticalAlignment="Center"/>
-                                <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
-                                    <TextBlock Text="Keep original modification dates" FontWeight="SemiBold"/>
-                                    <TextBlock Text="Use the date and time stored in the ZIP for each file." Style="{StaticResource SettingDescription}"/>
-                                </StackPanel>
-                                <ToggleSwitch Grid.Column="2" MinWidth="0" VerticalAlignment="Center" x:Name="PreserveDates" AutomationProperties.Name="Keep original modification dates"/>
-                            </Grid>
-                            <Border Grid.Row="3" Style="{StaticResource SettingDivider}"/>
-                            <Grid Grid.Row="4" Style="{StaticResource SettingRow}" ColumnDefinitions="38,*,Auto">
-                                <FontIcon Glyph="&#xE838;" FontSize="22" VerticalAlignment="Center"/>
-                                <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
-                                    <TextBlock Text="Open folder after extraction" FontWeight="SemiBold"/>
-                                    <TextBlock Text="Open the completed download in File Explorer automatically." Style="{StaticResource SettingDescription}"/>
-                                </StackPanel>
-                                <ToggleSwitch Grid.Column="2" MinWidth="0" VerticalAlignment="Center" x:Name="OpenWhenDone" AutomationProperties.Name="Open folder after extraction"/>
-                            </Grid>
-                        </Grid>
-                        <Grid x:Name="MoreSettings" Style="{StaticResource Card}" Margin="0,16,0,0" RowDefinitions="Auto,Auto,Auto">
-                            <Button x:Name="AdvancedRow" Click="AdvancedRowClicked" Style="{StaticResource SubtleButtonStyle}" Padding="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" AutomationProperties.Name="Advanced settings">
-                                <Grid Style="{StaticResource SettingRow}" ColumnDefinitions="38,*,Auto">
-                                    <FontIcon Glyph="&#xE9E9;" FontSize="22" VerticalAlignment="Center"/>
-                                    <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
-                                        <TextBlock Text="Advanced settings" FontWeight="SemiBold"/>
-                                        <TextBlock x:Name="AdvancedHint" Text="Startup, queue, downloads, the taskbar and performance." Style="{StaticResource SettingDescription}"/>
-                                    </StackPanel>
-                                    <FontIcon Grid.Column="2" Glyph="&#xE76C;" FontSize="14" MirroredWhenRightToLeft="True" VerticalAlignment="Center"/>
+                <!-- The title stays above the settings pages, which scroll and slide beneath it like in Windows Settings. -->
+                <Grid x:Name="SettingsArea" Visibility="Collapsed" RowDefinitions="Auto,*">
+                    <Grid x:Name="SettingsHeader" MaxWidth="1080" Padding="28,20,28,12" ColumnDefinitions="Auto,Auto,*">
+                        <Button x:Name="SettingsBack" Content="Settings" Click="BackToSettings" FontSize="28" FontWeight="SemiBold" VerticalAlignment="Center">
+                            <Button.Template>
+                                <ControlTemplate TargetType="Button">
+                                    <Grid Background="Transparent">
+                                        <VisualStateManager.VisualStateGroups>
+                                            <VisualStateGroup x:Name="CommonStates">
+                                                <VisualState x:Name="Normal"/>
+                                                <VisualState x:Name="PointerOver">
+                                                    <VisualState.Setters><Setter Target="Label.Foreground" Value="{ThemeResource TextFillColorPrimaryBrush}"/></VisualState.Setters>
+                                                </VisualState>
+                                                <VisualState x:Name="Pressed">
+                                                    <VisualState.Setters><Setter Target="Label.Foreground" Value="{ThemeResource TextFillColorTertiaryBrush}"/></VisualState.Setters>
+                                                </VisualState>
+                                                <VisualState x:Name="Disabled"/>
+                                            </VisualStateGroup>
+                                        </VisualStateManager.VisualStateGroups>
+                                        <ContentPresenter x:Name="Label" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                    </Grid>
+                                </ControlTemplate>
+                            </Button.Template>
+                        </Button>
+                        <FontIcon x:Name="SettingsChevron" Grid.Column="1" Glyph="&#xE76C;" FontSize="14" Margin="14,4,12,0" MirroredWhenRightToLeft="True"
+                                  Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                        <TextBlock x:Name="SettingsTitle" Grid.Column="2" Text="Settings" Style="{StaticResource TitleTextBlockStyle}"
+                                   TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" AutomationProperties.HeadingLevel="Level1"/>
+                    </Grid>
+                    <Grid Grid.Row="1">
+                        <ScrollViewer x:Name="SettingsPage" Visibility="Collapsed" MaxWidth="1080"
+                                      VerticalScrollBarVisibility="Auto" HorizontalContentAlignment="Stretch"
+                                      HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled">
+                            <StackPanel x:Name="SettingsStack" Padding="28,4,28,32">
+                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                    <TextBox x:Name="SettingsSearch" PlaceholderText="Search settings" TextChanged="SearchSettings"/>
+                                    <Button x:Name="ResetButton" Grid.Column="1" Content="Reset settings…" Click="ResetSettings"/>
                                 </Grid>
-                            </Button>
-                            <Border x:Name="MoreDivider" Grid.Row="1" Style="{StaticResource SettingDivider}"/>
-                            <Button Grid.Row="2" x:Name="ShortcutsRow" Click="ShortcutsRowClicked" Style="{StaticResource SubtleButtonStyle}" Padding="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" AutomationProperties.Name="Keyboard shortcuts">
-                                <Grid Style="{StaticResource SettingRow}" ColumnDefinitions="38,*,Auto">
-                                    <FontIcon Glyph="&#xE765;" FontSize="22" VerticalAlignment="Center"/>
-                                    <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
-                                        <TextBlock Text="Keyboard shortcuts" FontWeight="SemiBold"/>
-                                        <TextBlock x:Name="ShortcutsHint" Text="View and change the keyboard shortcuts." Style="{StaticResource SettingDescription}"/>
-                                    </StackPanel>
-                                    <FontIcon Grid.Column="2" Glyph="&#xE76C;" FontSize="14" MirroredWhenRightToLeft="True" VerticalAlignment="Center"/>
+                                <InfoBar x:Name="PreferenceError" Severity="Warning" Margin="0,8,0,0"/>
+                                <TextBlock Text="Import and preview" Style="{StaticResource SettingGroup}"/>
+                                <Grid Style="{StaticResource Card}" RowDefinitions="Auto,Auto,Auto">
+                                    <Grid Style="{StaticResource SettingRow}" ColumnDefinitions="38,*,Auto">
+                                        <FontIcon Glyph="&#xE8D5;" FontSize="22" VerticalAlignment="Center"/>
+                                        <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
+                                            <TextBlock Text="Include subfolders" FontWeight="SemiBold"/>
+                                            <TextBlock Text="Look for ZIPs in nested folders when you add a folder." Style="{StaticResource SettingDescription}"/>
+                                        </StackPanel>
+                                        <ToggleSwitch Grid.Column="2" MinWidth="0" VerticalAlignment="Center" x:Name="IncludeSubfolders" AutomationProperties.Name="Include subfolders"/>
+                                    </Grid>
+                                    <Border Grid.Row="1" Style="{StaticResource SettingDivider}"/>
+                                    <Grid Grid.Row="2" Style="{StaticResource SettingRow}" ColumnDefinitions="38,*,Auto">
+                                        <FontIcon Glyph="&#xE8FD;" FontSize="22" VerticalAlignment="Center"/>
+                                        <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
+                                            <TextBlock Text="Preview folders" FontWeight="SemiBold"/>
+                                            <TextBlock Text="Automatic opens the first three top-level folders." Style="{StaticResource SettingDescription}"/>
+                                        </StackPanel>
+                                        <ComboBox Grid.Column="2" x:Name="PreviewChoice" Width="174" VerticalAlignment="Center" AutomationProperties.Name="Preview folders">
+                                            <ComboBoxItem Content="Automatic"/>
+                                            <ComboBoxItem Content="Collapse all"/>
+                                            <ComboBoxItem Content="Expand all"/>
+                                        </ComboBox>
+                                    </Grid>
                                 </Grid>
-                            </Button>
-                        </Grid>
-                        <TextBlock Text="Tools and maintenance" Style="{StaticResource SettingGroup}"/>
-                        <Grid x:Name="ToolCard" Style="{StaticResource Card}"><StackPanel x:Name="ToolRows"/></Grid>
-                        <TextBlock Text="Updates" Style="{StaticResource SettingGroup}"/>
-                        <Grid x:Name="UpdatesCard" Style="{StaticResource Card}" RowDefinitions="Auto,1,Auto,1,Auto,1,Auto">
-                            <StackPanel Padding="20,18" Spacing="12">
-                                <Grid x:Name="UpdateHeader" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="16"
-                                      SizeChanged="UpdateHeaderSizeChanged">
-                                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14" VerticalAlignment="Center">
-                                        <Image Width="38" Height="38" Source="Logo.png"/>
-                                        <StackPanel Grid.Column="1" Spacing="3">
-                                            <TextBlock Text="Google Drive Extractor" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"/>
-                                            <TextBlock x:Name="VersionLabel" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                <TextBlock Text="Extraction" Style="{StaticResource SettingGroup}"/>
+                                <Grid Style="{StaticResource Card}" RowDefinitions="Auto,Auto,Auto,Auto,Auto">
+                                    <Grid Style="{StaticResource SettingRow}" ColumnDefinitions="38,*,Auto">
+                                        <FontIcon Glyph="&#xE8B7;" FontSize="22" VerticalAlignment="Center"/>
+                                        <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
+                                            <TextBlock Text="Default output location" FontWeight="SemiBold"/>
+                                            <TextBlock x:Name="FolderLabel" Style="{StaticResource Secondary}" IsTextSelectionEnabled="True"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8">
+                                            <Button x:Name="ResetFolder" Content="Reset" Style="{StaticResource SubtleButtonStyle}"
+                                                    ToolTipService.ToolTip="Save next to the first ZIP" Click="ResetFolderClicked"/>
+                                            <Button Content="Choose folder…" Click="ChooseDefaultFolder"/>
                                         </StackPanel>
                                     </Grid>
-                                    <StackPanel x:Name="UpdateActions" Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                                        <Button x:Name="ViewNotes" Content="View release notes" Click="ReleaseNotesClick"/>
-                                        <Button x:Name="CheckUpdatesButton" Content="Check for updates"
-                                                Style="{StaticResource AccentButtonStyle}" Click="CheckUpdatesClick"/>
-                                    </StackPanel>
+                                    <Border Grid.Row="1" Style="{StaticResource SettingDivider}"/>
+                                    <Grid Grid.Row="2" Style="{StaticResource SettingRow}" ColumnDefinitions="38,*,Auto">
+                                        <FontIcon Glyph="&#xE823;" FontSize="22" VerticalAlignment="Center"/>
+                                        <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
+                                            <TextBlock Text="Keep original modification dates" FontWeight="SemiBold"/>
+                                            <TextBlock Text="Use the date and time stored in the ZIP for each file." Style="{StaticResource SettingDescription}"/>
+                                        </StackPanel>
+                                        <ToggleSwitch Grid.Column="2" MinWidth="0" VerticalAlignment="Center" x:Name="PreserveDates" AutomationProperties.Name="Keep original modification dates"/>
+                                    </Grid>
+                                    <Border Grid.Row="3" Style="{StaticResource SettingDivider}"/>
+                                    <Grid Grid.Row="4" Style="{StaticResource SettingRow}" ColumnDefinitions="38,*,Auto">
+                                        <FontIcon Glyph="&#xE838;" FontSize="22" VerticalAlignment="Center"/>
+                                        <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
+                                            <TextBlock Text="Open folder after extraction" FontWeight="SemiBold"/>
+                                            <TextBlock Text="Open the completed download in File Explorer automatically." Style="{StaticResource SettingDescription}"/>
+                                        </StackPanel>
+                                        <ToggleSwitch Grid.Column="2" MinWidth="0" VerticalAlignment="Center" x:Name="OpenWhenDone" AutomationProperties.Name="Open folder after extraction"/>
+                                    </Grid>
                                 </Grid>
-                                <TextBlock x:Name="UpdateStatus" Visibility="Collapsed" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"
-                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                <Grid x:Name="MoreSettings" Style="{StaticResource Card}" Margin="0,16,0,0" RowDefinitions="Auto,Auto,Auto">
+                                    <Button x:Name="AdvancedRow" Click="AdvancedRowClicked" Style="{StaticResource SubtleButtonStyle}" Padding="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" AutomationProperties.Name="Advanced settings">
+                                        <Grid Style="{StaticResource SettingRow}" ColumnDefinitions="38,*,Auto">
+                                            <FontIcon Glyph="&#xE9E9;" FontSize="22" VerticalAlignment="Center"/>
+                                            <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
+                                                <TextBlock Text="Advanced settings" FontWeight="SemiBold"/>
+                                                <TextBlock x:Name="AdvancedHint" Text="Startup, queue, downloads, the taskbar and performance." Style="{StaticResource SettingDescription}"/>
+                                            </StackPanel>
+                                            <FontIcon Grid.Column="2" Glyph="&#xE76C;" FontSize="14" MirroredWhenRightToLeft="True" VerticalAlignment="Center"/>
+                                        </Grid>
+                                    </Button>
+                                    <Border x:Name="MoreDivider" Grid.Row="1" Style="{StaticResource SettingDivider}"/>
+                                    <Button Grid.Row="2" x:Name="ShortcutsRow" Click="ShortcutsRowClicked" Style="{StaticResource SubtleButtonStyle}" Padding="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" AutomationProperties.Name="Keyboard shortcuts">
+                                        <Grid Style="{StaticResource SettingRow}" ColumnDefinitions="38,*,Auto">
+                                            <FontIcon Glyph="&#xE765;" FontSize="22" VerticalAlignment="Center"/>
+                                            <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
+                                                <TextBlock Text="Keyboard shortcuts" FontWeight="SemiBold"/>
+                                                <TextBlock x:Name="ShortcutsHint" Text="View and change the keyboard shortcuts." Style="{StaticResource SettingDescription}"/>
+                                            </StackPanel>
+                                            <FontIcon Grid.Column="2" Glyph="&#xE76C;" FontSize="14" MirroredWhenRightToLeft="True" VerticalAlignment="Center"/>
+                                        </Grid>
+                                    </Button>
+                                </Grid>
+                                <TextBlock Text="Tools and maintenance" Style="{StaticResource SettingGroup}"/>
+                                <Grid x:Name="ToolCard" Style="{StaticResource Card}"><StackPanel x:Name="ToolRows"/></Grid>
+                                <TextBlock Text="Updates" Style="{StaticResource SettingGroup}"/>
+                                <Grid x:Name="UpdatesCard" Style="{StaticResource Card}" RowDefinitions="Auto,1,Auto,1,Auto,1,Auto">
+                                    <StackPanel Padding="20,18" Spacing="12">
+                                        <Grid x:Name="UpdateHeader" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="16"
+                                              SizeChanged="UpdateHeaderSizeChanged">
+                                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14" VerticalAlignment="Center">
+                                                <Image Width="38" Height="38" Source="Logo.png"/>
+                                                <StackPanel Grid.Column="1" Spacing="3">
+                                                    <TextBlock Text="Google Drive Extractor" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                                    <TextBlock x:Name="VersionLabel" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                                </StackPanel>
+                                            </Grid>
+                                            <StackPanel x:Name="UpdateActions" Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                                <Button x:Name="ViewNotes" Content="View release notes" Click="ReleaseNotesClick"/>
+                                                <Button x:Name="CheckUpdatesButton" Content="Check for updates"
+                                                        Style="{StaticResource AccentButtonStyle}" Click="CheckUpdatesClick"/>
+                                            </StackPanel>
+                                        </Grid>
+                                        <TextBlock x:Name="UpdateStatus" Visibility="Collapsed" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"
+                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                    </StackPanel>
+                                    <Border Grid.Row="1" Style="{StaticResource SettingDivider}"/>
+                                    <Grid Grid.Row="2" Style="{StaticResource SettingRow}" ColumnDefinitions="38,*,Auto">
+                                        <FontIcon Glyph="&#xE72C;" FontSize="22" VerticalAlignment="Center"/>
+                                        <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
+                                            <TextBlock Text="Automatic updates" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                            <TextBlock Text="Check for and download updates at startup. Restart when ready to install." Style="{StaticResource SettingDescription}"/>
+                                        </StackPanel>
+                                        <ToggleSwitch x:Name="AutoUpdates" Grid.Column="2" MinWidth="0" VerticalAlignment="Center"
+                                                      AutomationProperties.Name="Automatic updates" Toggled="AutoUpdatesChanged"/>
+                                    </Grid>
+                                    <Border Grid.Row="3" Style="{StaticResource SettingDivider}"/>
+                                    <Grid Grid.Row="4" Style="{StaticResource SettingRow}" ColumnDefinitions="38,*,Auto">
+                                        <FontIcon Glyph="&#xE8FF;" FontSize="22" VerticalAlignment="Center"/>
+                                        <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
+                                            <TextBlock Text="Include prereleases" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                            <TextBlock Text="Get early versions from GitHub. They can be less stable." Style="{StaticResource SettingDescription}"/>
+                                        </StackPanel>
+                                        <ToggleSwitch x:Name="Prereleases" Grid.Column="2" MinWidth="0" VerticalAlignment="Center"
+                                                      AutomationProperties.Name="Include prereleases" Toggled="PrereleasesChanged"/>
+                                    </Grid>
+                                    <Border Grid.Row="5" Style="{StaticResource SettingDivider}"/>
+                                    <Grid Grid.Row="6" Style="{StaticResource SettingRow}" ColumnDefinitions="38,*,Auto">
+                                        <FontIcon Glyph="&#xE81C;" FontSize="22" VerticalAlignment="Center"/>
+                                        <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
+                                            <TextBlock Text="Earlier versions" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                            <TextBlock Text="Go back to a version published on GitHub." Style="{StaticResource SettingDescription}"/>
+                                        </StackPanel>
+                                        <Button x:Name="ChooseVersion" Grid.Column="2" VerticalAlignment="Center" Content="Choose version…" Click="ChooseVersionClick"/>
+                                    </Grid>
+                                </Grid>
+                                <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,8,0,0">
+                                    <HyperlinkButton Content="Getting started" Click="Tour"/>
+                                    <HyperlinkButton Content="GitHub" Click="GitHubClick"/>
+                                </StackPanel>
+                                <TextBlock Text="Appearance" Style="{StaticResource SettingGroup}"/>
+                                <Grid Style="{StaticResource Card}" Padding="16,12" ColumnDefinitions="*,*" ColumnSpacing="24">
+                                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                                        <FontIcon Glyph="&#xE790;" FontSize="18" VerticalAlignment="Bottom" Margin="0,0,0,7"/>
+                                        <ComboBox x:Name="ThemePicker" Grid.Column="1" Header="App theme" HorizontalAlignment="Stretch">
+                                            <ComboBoxItem Content="System"/>
+                                            <ComboBoxItem Content="Light"/>
+                                            <ComboBoxItem Content="Dark"/>
+                                        </ComboBox>
+                                    </Grid>
+                                    <Grid Grid.Column="1" ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                                        <FontIcon Glyph="&#xE774;" FontSize="18" VerticalAlignment="Bottom" Margin="0,0,0,7"/>
+                                        <ComboBox x:Name="InterfacePicker" Grid.Column="1" Header="App language" HorizontalAlignment="Stretch"/>
+                                    </Grid>
+                                </Grid>
                             </StackPanel>
-                            <Border Grid.Row="1" Style="{StaticResource SettingDivider}"/>
-                            <Grid Grid.Row="2" Style="{StaticResource SettingRow}" ColumnDefinitions="38,*,Auto">
-                                <FontIcon Glyph="&#xE72C;" FontSize="22" VerticalAlignment="Center"/>
-                                <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
-                                    <TextBlock Text="Automatic updates" FontWeight="SemiBold" TextWrapping="Wrap"/>
-                                    <TextBlock Text="Check for and download updates at startup. Restart when ready to install." Style="{StaticResource SettingDescription}"/>
-                                </StackPanel>
-                                <ToggleSwitch x:Name="AutoUpdates" Grid.Column="2" MinWidth="0" VerticalAlignment="Center"
-                                              AutomationProperties.Name="Automatic updates" Toggled="AutoUpdatesChanged"/>
-                            </Grid>
-                            <Border Grid.Row="3" Style="{StaticResource SettingDivider}"/>
-                            <Grid Grid.Row="4" Style="{StaticResource SettingRow}" ColumnDefinitions="38,*,Auto">
-                                <FontIcon Glyph="&#xE8FF;" FontSize="22" VerticalAlignment="Center"/>
-                                <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
-                                    <TextBlock Text="Include prereleases" FontWeight="SemiBold" TextWrapping="Wrap"/>
-                                    <TextBlock Text="Get early versions from GitHub. They can be less stable." Style="{StaticResource SettingDescription}"/>
-                                </StackPanel>
-                                <ToggleSwitch x:Name="Prereleases" Grid.Column="2" MinWidth="0" VerticalAlignment="Center"
-                                              AutomationProperties.Name="Include prereleases" Toggled="PrereleasesChanged"/>
-                            </Grid>
-                            <Border Grid.Row="5" Style="{StaticResource SettingDivider}"/>
-                            <Grid Grid.Row="6" Style="{StaticResource SettingRow}" ColumnDefinitions="38,*,Auto">
-                                <FontIcon Glyph="&#xE81C;" FontSize="22" VerticalAlignment="Center"/>
-                                <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
-                                    <TextBlock Text="Earlier versions" FontWeight="SemiBold" TextWrapping="Wrap"/>
-                                    <TextBlock Text="Go back to a version published on GitHub." Style="{StaticResource SettingDescription}"/>
-                                </StackPanel>
-                                <Button x:Name="ChooseVersion" Grid.Column="2" VerticalAlignment="Center" Content="Choose version…" Click="ChooseVersionClick"/>
-                            </Grid>
-                        </Grid>
-                        <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,8,0,0">
-                            <HyperlinkButton Content="Getting started" Click="Tour"/>
-                            <HyperlinkButton Content="GitHub" Click="GitHubClick"/>
-                        </StackPanel>
-                        <TextBlock Text="Appearance" Style="{StaticResource SettingGroup}"/>
-                        <Grid Style="{StaticResource Card}" Padding="16,12" ColumnDefinitions="*,*" ColumnSpacing="24">
-                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
-                                <FontIcon Glyph="&#xE790;" FontSize="18" VerticalAlignment="Bottom" Margin="0,0,0,7"/>
-                                <ComboBox x:Name="ThemePicker" Grid.Column="1" Header="App theme" HorizontalAlignment="Stretch">
-                                    <ComboBoxItem Content="System"/>
-                                    <ComboBoxItem Content="Light"/>
-                                    <ComboBoxItem Content="Dark"/>
-                                </ComboBox>
-                            </Grid>
-                            <Grid Grid.Column="1" ColumnDefinitions="Auto,*" ColumnSpacing="12">
-                                <FontIcon Glyph="&#xE774;" FontSize="18" VerticalAlignment="Bottom" Margin="0,0,0,7"/>
-                                <ComboBox x:Name="InterfacePicker" Grid.Column="1" Header="App language" HorizontalAlignment="Stretch"/>
-                            </Grid>
-                        </Grid>
-                    </StackPanel>
-                </ScrollViewer>
-                <ScrollViewer x:Name="AdvancedPage" Visibility="Collapsed" MaxWidth="1080"
-                              VerticalScrollBarVisibility="Auto" HorizontalContentAlignment="Stretch"
-                              HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled">
-                    <StackPanel x:Name="AdvancedStack" Padding="28,20,28,32">
-                        <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,0,14">
-                            <Button x:Name="AdvancedBack" Click="BackToSettings" Style="{StaticResource SubtleButtonStyle}" Padding="9" VerticalAlignment="Center"
-                                    AutomationProperties.Name="Back" ToolTipService.ToolTip="Back"><FontIcon Glyph="&#xE72B;" FontSize="16" MirroredWhenRightToLeft="True"/></Button>
-                            <TextBlock Text="Advanced settings" Style="{StaticResource TitleTextBlockStyle}" VerticalAlignment="Center"/>
-                        </StackPanel>
-                        <StackPanel x:Name="ExtraSettings"/>
-                        <TextBlock Text="Downloads and automation" Style="{StaticResource SettingGroup}"/>
-                        <Grid Style="{StaticResource Card}" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto">
-                            <Grid Style="{StaticResource SettingRow}" ColumnDefinitions="38,*,Auto">
-                                <FontIcon Glyph="&#xE787;" FontSize="22" VerticalAlignment="Center"/>
-                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Tag="Option">
-                                    <TextBlock Text="Group Drive ZIPs by download timestamp on import" FontWeight="SemiBold" TextWrapping="Wrap"/>
-                                </StackPanel>
-                                <ToggleSwitch x:Name="GroupSwitch" Grid.Column="2" VerticalAlignment="Center" AutomationProperties.Name="Group Drive ZIPs by download timestamp on import" MinWidth="0"/>
-                            </Grid>
-                            <Border Grid.Row="1" Style="{StaticResource SettingDivider}"/>
-                            <Grid Grid.Row="2" Style="{StaticResource SettingRow}" ColumnDefinitions="38,*,Auto">
-                                <FontIcon Glyph="&#xE896;" FontSize="22" VerticalAlignment="Center"/>
-                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Tag="Option">
-                                    <TextBlock Text="Offer to import new Drive ZIPs in Downloads while the app is running" FontWeight="SemiBold" TextWrapping="Wrap"/>
-                                </StackPanel>
-                                <ToggleSwitch x:Name="WatchSwitch" Grid.Column="2" VerticalAlignment="Center" AutomationProperties.Name="Offer to import new Drive ZIPs in Downloads while the app is running" MinWidth="0"/>
-                            </Grid>
-                            <Border Grid.Row="3" Style="{StaticResource SettingDivider}"/>
-                            <Grid Grid.Row="4" Style="{StaticResource SettingRow}" ColumnDefinitions="38,*,Auto">
-                                <FontIcon Glyph="&#xEC50;" FontSize="22" VerticalAlignment="Center"/>
-                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Tag="Option">
-                                    <TextBlock Text="Add “Merge with Google Drive Extractor” to the Explorer ZIP menu" FontWeight="SemiBold" TextWrapping="Wrap"/>
-                                </StackPanel>
-                                <ToggleSwitch x:Name="ExplorerSwitch" Grid.Column="2" VerticalAlignment="Center" AutomationProperties.Name="Add “Merge with Google Drive Extractor” to the Explorer ZIP menu" MinWidth="0"/>
-                            </Grid>
-                            <Border Grid.Row="5" Style="{StaticResource SettingDivider}"/>
-                            <Grid Grid.Row="6" Style="{StaticResource SettingRow}" ColumnDefinitions="38,*,Auto">
-                                <FontIcon Glyph="&#xEA8F;" FontSize="22" VerticalAlignment="Center"/>
-                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Tag="Option">
-                                    <TextBlock Text="Show Windows notifications on completion or errors" FontWeight="SemiBold" TextWrapping="Wrap"/>
-                                </StackPanel>
-                                <ToggleSwitch x:Name="NotifySwitch" Grid.Column="2" VerticalAlignment="Center" AutomationProperties.Name="Show Windows notifications on completion or errors" MinWidth="0"/>
-                            </Grid>
-                            <Border Grid.Row="7" Style="{StaticResource SettingDivider}"/>
-                            <Grid Grid.Row="8" Style="{StaticResource SettingRow}" ColumnDefinitions="38,*,Auto">
-                                <FontIcon Glyph="&#xE74D;" FontSize="22" VerticalAlignment="Center"/>
-                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Tag="Option">
-                                    <TextBlock Text="Offer to recycle source ZIPs after a complete, verified extraction" FontWeight="SemiBold" TextWrapping="Wrap"/>
-                                </StackPanel>
-                                <ToggleSwitch x:Name="RecycleSwitch" Grid.Column="2" VerticalAlignment="Center" AutomationProperties.Name="Offer to recycle source ZIPs after a complete, verified extraction" MinWidth="0"/>
-                            </Grid>
-                        </Grid>
-                        <TextBlock Text="Files and performance" Style="{StaticResource SettingGroup}"/>
-                        <Grid Style="{StaticResource Card}" RowDefinitions="Auto,Auto,Auto">
-                            <Grid Style="{StaticResource SettingRow}" ColumnDefinitions="38,*,Auto">
-                                <FontIcon Glyph="&#xE71C;" FontSize="22" VerticalAlignment="Center"/>
-                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Tag="Option">
-                                    <TextBlock Text="Exclude names on import (separate patterns with a semicolon)" FontWeight="SemiBold" TextWrapping="Wrap"/>
-                                </StackPanel>
-                                <TextBox x:Name="Patterns" Grid.Column="2" VerticalAlignment="Center" AutomationProperties.Name="Exclude names on import (separate patterns with a semicolon)" Width="260" PlaceholderText="desktop.ini; .DS_Store; *.tmp"/>
-                            </Grid>
-                            <Border Grid.Row="1" Style="{StaticResource SettingDivider}"/>
-                            <Grid Grid.Row="2" Style="{StaticResource SettingRow}" ColumnDefinitions="38,*,Auto">
-                                <FontIcon Glyph="&#xE950;" FontSize="22" VerticalAlignment="Center"/>
-                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Tag="Option">
-                                    <TextBlock Text="ZIPs processed in parallel" FontWeight="SemiBold" TextWrapping="Wrap"/>
-                                </StackPanel>
-                                <ComboBox x:Name="WorkerChoice" Grid.Column="2" VerticalAlignment="Center" AutomationProperties.Name="ZIPs processed in parallel" Width="260">
-                                    <ComboBoxItem Content="1 · lowest memory use"/>
-                                    <ComboBoxItem Content="2 ZIPs"/>
-                                    <ComboBoxItem Content="4 ZIPs"/>
-                                    <ComboBoxItem Content="8 ZIPs"/>
-                                </ComboBox>
-                            </Grid>
-                        </Grid>
-                    </StackPanel>
-                </ScrollViewer>
-                <ScrollViewer x:Name="ToolPage" Visibility="Collapsed" MaxWidth="1080"
-                              VerticalScrollBarVisibility="Auto" HorizontalContentAlignment="Stretch"
-                              HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled">
-                    <StackPanel Padding="28,20,28,32">
-                        <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,0,14">
-                            <Button x:Name="ToolBack" Click="BackToSettings" Style="{StaticResource SubtleButtonStyle}" Padding="9" VerticalAlignment="Center"
-                                    AutomationProperties.Name="Back" ToolTipService.ToolTip="Back"><FontIcon Glyph="&#xE72B;" FontSize="16" MirroredWhenRightToLeft="True"/></Button>
-                            <TextBlock x:Name="ToolTitle" Style="{StaticResource TitleTextBlockStyle}" VerticalAlignment="Center"/>
-                        </StackPanel>
-                        <InfoBar x:Name="ToolError" Severity="Warning" Margin="0,0,0,14"/>
-                        <Border x:Name="ToolContent"/>
-                    </StackPanel>
-                </ScrollViewer>
-                <ScrollViewer x:Name="ShortcutsPage" Visibility="Collapsed" MaxWidth="1080"
-                              VerticalScrollBarVisibility="Auto" HorizontalContentAlignment="Stretch"
-                              HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled">
-                    <StackPanel x:Name="ShortcutsStack" Padding="28,20,28,32">
-                        <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,0,14">
-                            <Button x:Name="ShortcutsBack" Click="BackToSettings" Style="{StaticResource SubtleButtonStyle}" Padding="9" VerticalAlignment="Center"
-                                    AutomationProperties.Name="Back" ToolTipService.ToolTip="Back"><FontIcon Glyph="&#xE72B;" FontSize="16" MirroredWhenRightToLeft="True"/></Button>
-                            <TextBlock Text="Keyboard shortcuts" Style="{StaticResource TitleTextBlockStyle}" VerticalAlignment="Center"/>
-                        </StackPanel>
-                        <TextBlock Text="Click a shortcut to change it. Press Esc to cancel." Style="{StaticResource SettingDescription}"/>
-                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="0,14,0,12">
-                            <TextBox x:Name="ShortcutSearch" PlaceholderText="Search commands or shortcuts" TextChanged="SearchShortcuts"/>
-                            <Button x:Name="ResetShortcutsButton" Grid.Column="1" Content="Restore default shortcuts" Click="ResetShortcuts"/>
-                        </Grid>
-                        <Grid Style="{StaticResource Card}" Padding="20,10">
-                            <StackPanel x:Name="ShortcutList" Spacing="2"/>
-                        </Grid>
-                        <TextBlock Text="Shortcuts for editing and selecting files work while the file list has the focus." Margin="0,12,0,0" Style="{StaticResource SettingDescription}"/>
-                    </StackPanel>
-                </ScrollViewer>
+                        </ScrollViewer>
+                        <ScrollViewer x:Name="AdvancedPage" Visibility="Collapsed" MaxWidth="1080"
+                                      VerticalScrollBarVisibility="Auto" HorizontalContentAlignment="Stretch"
+                                      HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled">
+                            <StackPanel x:Name="AdvancedStack" Padding="28,4,28,32">
+                                <StackPanel x:Name="ExtraSettings"/>
+                                <TextBlock Text="Downloads and automation" Style="{StaticResource SettingGroup}"/>
+                                <Grid Style="{StaticResource Card}" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto">
+                                    <Grid Style="{StaticResource SettingRow}" ColumnDefinitions="38,*,Auto">
+                                        <FontIcon Glyph="&#xE787;" FontSize="22" VerticalAlignment="Center"/>
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Tag="Option">
+                                            <TextBlock Text="Group Drive ZIPs by download timestamp on import" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                        </StackPanel>
+                                        <ToggleSwitch x:Name="GroupSwitch" Grid.Column="2" VerticalAlignment="Center" AutomationProperties.Name="Group Drive ZIPs by download timestamp on import" MinWidth="0"/>
+                                    </Grid>
+                                    <Border Grid.Row="1" Style="{StaticResource SettingDivider}"/>
+                                    <Grid Grid.Row="2" Style="{StaticResource SettingRow}" ColumnDefinitions="38,*,Auto">
+                                        <FontIcon Glyph="&#xE896;" FontSize="22" VerticalAlignment="Center"/>
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Tag="Option">
+                                            <TextBlock Text="Offer to import new Drive ZIPs in Downloads while the app is running" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                        </StackPanel>
+                                        <ToggleSwitch x:Name="WatchSwitch" Grid.Column="2" VerticalAlignment="Center" AutomationProperties.Name="Offer to import new Drive ZIPs in Downloads while the app is running" MinWidth="0"/>
+                                    </Grid>
+                                    <Border Grid.Row="3" Style="{StaticResource SettingDivider}"/>
+                                    <Grid Grid.Row="4" Style="{StaticResource SettingRow}" ColumnDefinitions="38,*,Auto">
+                                        <FontIcon Glyph="&#xEC50;" FontSize="22" VerticalAlignment="Center"/>
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Tag="Option">
+                                            <TextBlock Text="Add “Merge with Google Drive Extractor” to the Explorer ZIP menu" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                        </StackPanel>
+                                        <ToggleSwitch x:Name="ExplorerSwitch" Grid.Column="2" VerticalAlignment="Center" AutomationProperties.Name="Add “Merge with Google Drive Extractor” to the Explorer ZIP menu" MinWidth="0"/>
+                                    </Grid>
+                                    <Border Grid.Row="5" Style="{StaticResource SettingDivider}"/>
+                                    <Grid Grid.Row="6" Style="{StaticResource SettingRow}" ColumnDefinitions="38,*,Auto">
+                                        <FontIcon Glyph="&#xEA8F;" FontSize="22" VerticalAlignment="Center"/>
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Tag="Option">
+                                            <TextBlock Text="Show Windows notifications on completion or errors" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                        </StackPanel>
+                                        <ToggleSwitch x:Name="NotifySwitch" Grid.Column="2" VerticalAlignment="Center" AutomationProperties.Name="Show Windows notifications on completion or errors" MinWidth="0"/>
+                                    </Grid>
+                                    <Border Grid.Row="7" Style="{StaticResource SettingDivider}"/>
+                                    <Grid Grid.Row="8" Style="{StaticResource SettingRow}" ColumnDefinitions="38,*,Auto">
+                                        <FontIcon Glyph="&#xE74D;" FontSize="22" VerticalAlignment="Center"/>
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Tag="Option">
+                                            <TextBlock Text="Offer to recycle source ZIPs after a complete, verified extraction" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                        </StackPanel>
+                                        <ToggleSwitch x:Name="RecycleSwitch" Grid.Column="2" VerticalAlignment="Center" AutomationProperties.Name="Offer to recycle source ZIPs after a complete, verified extraction" MinWidth="0"/>
+                                    </Grid>
+                                </Grid>
+                                <TextBlock Text="Files and performance" Style="{StaticResource SettingGroup}"/>
+                                <Grid Style="{StaticResource Card}" RowDefinitions="Auto,Auto,Auto">
+                                    <Grid Style="{StaticResource SettingRow}" ColumnDefinitions="38,*,Auto">
+                                        <FontIcon Glyph="&#xE71C;" FontSize="22" VerticalAlignment="Center"/>
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Tag="Option">
+                                            <TextBlock Text="Exclude names on import (separate patterns with a semicolon)" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                        </StackPanel>
+                                        <TextBox x:Name="Patterns" Grid.Column="2" VerticalAlignment="Center" AutomationProperties.Name="Exclude names on import (separate patterns with a semicolon)" Width="260" PlaceholderText="desktop.ini; .DS_Store; *.tmp"/>
+                                    </Grid>
+                                    <Border Grid.Row="1" Style="{StaticResource SettingDivider}"/>
+                                    <Grid Grid.Row="2" Style="{StaticResource SettingRow}" ColumnDefinitions="38,*,Auto">
+                                        <FontIcon Glyph="&#xE950;" FontSize="22" VerticalAlignment="Center"/>
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Tag="Option">
+                                            <TextBlock Text="ZIPs processed in parallel" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                        </StackPanel>
+                                        <ComboBox x:Name="WorkerChoice" Grid.Column="2" VerticalAlignment="Center" AutomationProperties.Name="ZIPs processed in parallel" Width="260">
+                                            <ComboBoxItem Content="1 · lowest memory use"/>
+                                            <ComboBoxItem Content="2 ZIPs"/>
+                                            <ComboBoxItem Content="4 ZIPs"/>
+                                            <ComboBoxItem Content="8 ZIPs"/>
+                                        </ComboBox>
+                                    </Grid>
+                                </Grid>
+                            </StackPanel>
+                        </ScrollViewer>
+                        <ScrollViewer x:Name="ToolPage" Visibility="Collapsed" MaxWidth="1080"
+                                      VerticalScrollBarVisibility="Auto" HorizontalContentAlignment="Stretch"
+                                      HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled">
+                            <StackPanel Padding="28,4,28,32">
+                                <InfoBar x:Name="ToolError" Severity="Warning" Margin="0,0,0,14"/>
+                                <Border x:Name="ToolContent"/>
+                            </StackPanel>
+                        </ScrollViewer>
+                        <ScrollViewer x:Name="ShortcutsPage" Visibility="Collapsed" MaxWidth="1080"
+                                      VerticalScrollBarVisibility="Auto" HorizontalContentAlignment="Stretch"
+                                      HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled">
+                            <StackPanel x:Name="ShortcutsStack" Padding="28,4,28,32">
+                                <TextBlock Text="Click a shortcut to change it. Press Esc to cancel." Style="{StaticResource SettingDescription}"/>
+                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="0,14,0,12">
+                                    <TextBox x:Name="ShortcutSearch" PlaceholderText="Search commands or shortcuts" TextChanged="SearchShortcuts"/>
+                                    <Button x:Name="ResetShortcutsButton" Grid.Column="1" Content="Restore default shortcuts" Click="ResetShortcuts"/>
+                                </Grid>
+                                <Grid Style="{StaticResource Card}" Padding="20,10">
+                                    <StackPanel x:Name="ShortcutList" Spacing="2"/>
+                                </Grid>
+                                <TextBlock Text="Shortcuts for editing and selecting files work while the file list has the focus." Margin="0,12,0,0" Style="{StaticResource SettingDescription}"/>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </Grid>
+                </Grid>
             </Grid>
         </NavigationView>
         <InfoBar Grid.Row="1" x:Name="ResultNotice" VerticalAlignment="Top" Margin="60,6,20,0">

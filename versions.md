@@ -6,6 +6,7 @@
 
 - Change, remove or add keyboard shortcuts in Settings. The app warns you before it moves a shortcut that another action already uses.
 - **Advanced settings**, **Keyboard shortcuts** and everything under **Tools and maintenance** open on their own pages instead of in pop-up windows. So do **Reset settings**, **Release notes** and **Earlier versions**. The settings search also finds these options.
+- The title of these pages shows where you are, like in Windows Settings. Select **Settings** in the title or in the sidebar to go back. The title stays visible while you scroll, and pages slide in when you open them.
 - **Update ready** appears in the sidebar when an update has been downloaded. Select it to restart and install.
 
 ### macOS

@@ -35,7 +35,7 @@ public sealed partial class MainWindow : Window
         Sidebar.ItemInvoked += (_, e) =>
         {
             if (ReferenceEquals(e.InvokedItemContainer, UpdateTab)) UpdateClicked();
-            // Choosing Settings again leaves its Advanced settings and Keyboard shortcuts pages.
+            // Choosing Settings again returns to its main page.
             else if (ReferenceEquals(e.InvokedItemContainer, Sidebar.SelectedItem) &&
                 (CompletionPage.Visibility == Visibility.Visible || ReferenceEquals(e.InvokedItemContainer, SettingsTab))) Navigate();
         };

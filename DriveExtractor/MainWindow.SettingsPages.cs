@@ -58,18 +58,18 @@ public sealed partial class MainWindow
         if (!Available) return;
         if (focusMode) FocusPreview(Root, new RoutedEventArgs());
         Sidebar.SelectedItem = SettingsTab;
-        OpenSettingsPage(ToolPage);
+        OpenSettingsPage(ToolPage, tool.Title);
         openTool = tool;
         ToolError.IsOpen = false;
         ToolPage.ChangeView(null, 0, null, true);
-        FocusLater(ToolBack);
+        FocusLater(SettingsBack);
         await DrawTool();
     }
 
     private async Task DrawTool()
     {
         if (openTool is not { } tool) return;
-        ToolTitle.Text = L(tool.Title);
+        SettingsTitle.Text = L(tool.Title);
         // A page that is still loading keeps its own panel. Opening another page replaces that panel.
         var panel = new StackPanel();
         ToolContent.Child = panel;
@@ -77,7 +77,7 @@ public sealed partial class MainWindow
         catch (Exception ex)
         {
             System.Diagnostics.Debug.WriteLine(ex);
-            if (closed || ToolContent.Child != panel) return;
+            if (closed || openTool != tool || ToolContent.Child != panel) return;
             panel.Children.Clear();
             ShowPreferenceError(ex.Message);
         }

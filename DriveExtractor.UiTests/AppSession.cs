@@ -146,6 +146,20 @@ internal sealed class AppSession : IDisposable
     public void State(string id, ToggleState state) => Wait($"{id} set to {state}", () =>
         Find(id)?.GetCurrentPattern(TogglePattern.Pattern) is TogglePattern toggle && toggle.Current.ToggleState == state);
 
+    // Scrolls a page to its end and checks that the title above it didn't move.
+    public void Pinned(string title, string page)
+    {
+        // Wait for a page that is still sliding in.
+        Wait($"a scrollable {page}", () => Find(page)?.GetCurrentPattern(ScrollPattern.Pattern) is ScrollPattern pattern && pattern.Current.VerticallyScrollable);
+        var before = Get(title).Current.BoundingRectangle;
+        var scroll = (ScrollPattern)Get(page).GetCurrentPattern(ScrollPattern.Pattern);
+        scroll.SetScrollPercent(ScrollPattern.NoScroll, 100);
+        Wait($"the end of {page}", () => scroll.Current.VerticalScrollPercent > 99);
+        var after = Get(title).Current;
+        if (after.IsOffscreen || after.BoundingRectangle != before) throw new Exception($"{title} moved while scrolling {page}.");
+        scroll.SetScrollPercent(ScrollPattern.NoScroll, 0);
+    }
+
     public void Enter(string id, string text) => ((ValuePattern)Get(id).GetCurrentPattern(ValuePattern.Pattern)).SetValue(text);
 
     public void Dump()
