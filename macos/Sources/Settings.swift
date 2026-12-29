@@ -14,7 +14,7 @@ enum SettingsTab: String, CaseIterable {
         switch self {
         case .general: "gear"
         case .updates: "arrow.triangle.2.circlepath"
-        case .appearance: "circle.lefthalf.filled"
+        case .appearance: "paintpalette.fill"
         case .keyboard: "keyboard.fill"
         case .imports: "tray.and.arrow.down.fill"
         case .extraction: "archivebox.fill"
@@ -24,11 +24,21 @@ enum SettingsTab: String, CaseIterable {
         }
     }
 
+    // The part of the square that the icon fills. Round icons can be larger than wide ones, as in System Settings.
+    var fill: Double {
+        switch self {
+        case .general: 0.75
+        case .keyboard, .performance, .automation, .profile: 0.7
+        case .updates: 0.68
+        case .appearance, .imports, .extraction: 0.65
+        }
+    }
+
     var color: Color {
         switch self {
         case .general, .keyboard: .gray
         case .updates, .extraction: .blue
-        case .appearance: .black
+        case .appearance: .purple
         case .imports: .green
         case .performance: .orange
         case .automation: .indigo
@@ -58,10 +68,12 @@ private struct SettingsIcon: View {
     var body: some View {
         RoundedRectangle(cornerRadius: size * 0.25, style: .continuous).fill(tab.color.gradient)
             .overlay {
-                RoundedRectangle(cornerRadius: size * 0.25, style: .continuous).strokeBorder(.white.opacity(0.18), lineWidth: size / 40)
-                Image(systemName: tab.icon).font(.system(size: size * 0.56, weight: .medium)).foregroundStyle(.white)
+                Image(systemName: tab.icon).resizable().fontWeight(.medium).scaledToFit()
+                    .frame(width: size * tab.fill, height: size * tab.fill).foregroundStyle(.white)
             }
-            .frame(width: size, height: size).accessibilityHidden(true)
+            .frame(width: size, height: size)
+            .shadow(color: .black.opacity(0.22), radius: size * 0.03, y: size * 0.02)
+            .accessibilityHidden(true)
     }
 }
 
@@ -280,11 +292,11 @@ struct SettingsView: View {
     }
 
     private var header: some View {
-        VStack(spacing: 6) {
-            SettingsIcon(tab: tab, size: 52)
-            Text(tr(tab.rawValue)).font(.title2.bold())
-            Text(tr(tab.summary)).font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
-        }.frame(maxWidth: .infinity).padding(.vertical, 6).accessibilityElement(children: .combine)
+        VStack(spacing: 2) {
+            SettingsIcon(tab: tab, size: 48).padding(.bottom, 10)
+            Text(tr(tab.rawValue)).font(.title.bold())
+            Text(tr(tab.summary)).foregroundStyle(.secondary).multilineTextAlignment(.center)
+        }.frame(maxWidth: .infinity).padding(.top, 14).padding(.bottom, 10).accessibilityElement(children: .combine)
     }
 
     @ViewBuilder private var page: some View {
@@ -483,10 +495,9 @@ private struct SettingLabel: View {
     let title: String
     let detail: String?
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(tr(title))
-            if let detail { Text(tr(detail)).font(.caption).foregroundStyle(.secondary) }
-        }
+        // The form styles a second text as the description.
+        Text(tr(title))
+        if let detail { Text(tr(detail)) }
     }
 }
 
